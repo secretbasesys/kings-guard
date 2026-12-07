@@ -120,7 +120,7 @@ h1, h2, p { margin: 0; }
 }
 .coach {
   position: absolute; left: 50%; transform: translateX(-50%);
-  bottom: 10px; padding: 7px 12px; border-radius: 20px;
+  bottom: 78px; padding: 7px 12px; border-radius: 20px;
   background: rgba(8,18,12,.86); border: 1px solid rgba(255,232,154,.35);
   color: #ffeec0; font-size: 11px; white-space: nowrap;
   box-shadow: 0 4px 16px rgba(0,0,0,.4);
@@ -544,6 +544,7 @@ h1, h2, p { margin: 0; }
   .dock-l { width: 100%; }
   .skill { width: 64px; height: 64px; }
   .nightbtn { bottom: 10px; min-width: 150px; height: 44px; font-size: 15px; }
+  .coach { bottom: 60px; }
   .topstrip { display: none; }
   .logo { margin-top: 2vh; }
   .title-inner { padding: 10px 16px; }
@@ -3084,8 +3085,13 @@ const G = (function () {
 
     if (S.hintT > 0) S.hintT -= dt;
     else if (S.screen === 'day' && S.night === 1 && !S.slots.some(s => s.b) && !S.hintSlot) {
-      const s = S.slots[0];
-      if (s) S.hintSlot = s.id;
+      let best = null, bd = 1e9;
+      S.slots.forEach(s2 => {
+        if (s2.b) return;
+        const d = S.hero ? dist(s2, S.hero) : 1e9;
+        if (d < bd) { bd = d; best = s2; }
+      });
+      if (best) S.hintSlot = best.id;
     }
   }
 
@@ -3450,6 +3456,13 @@ const R = (function () {
       ctx.fillStyle = g2; ctx.fillRect(0, 0, cw, ch);
     }
 
+    if (st.hintSlot) {
+      const hs = st.slots.find(s2 => s2.id === st.hintSlot);
+      if (hs) {
+        const [hx, hy] = w2s(hs.x, hs.y);
+        drawHintArrow(hx, hy - 32 * S + Math.sin(t * 6) * 4, Math.max(1.6, px * 0.8));
+      }
+    }
     drawJoystick();
 
     // 모서리 프레임
@@ -3488,11 +3501,6 @@ const R = (function () {
         ctx.fillRect(-w / 2, -8 * S, w, 16 * S);
       }
       ctx.restore();
-      // 첫 안내 화살
-      if (st.hintSlot === s.id) {
-        const bob = Math.sin(t * 6) * 5;
-        drawHintArrow(x, y - 40 * S + bob, S);
-      }
     });
   }
 

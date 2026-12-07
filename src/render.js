@@ -328,6 +328,13 @@ const R = (function () {
       ctx.fillStyle = g2; ctx.fillRect(0, 0, cw, ch);
     }
 
+    if (st.hintSlot) {
+      const hs = st.slots.find(s2 => s2.id === st.hintSlot);
+      if (hs) {
+        const [hx, hy] = w2s(hs.x, hs.y);
+        drawHintArrow(hx, hy - 32 * S + Math.sin(t * 6) * 4, Math.max(1.6, px * 0.8));
+      }
+    }
     drawJoystick();
 
     // 모서리 프레임
@@ -366,11 +373,6 @@ const R = (function () {
         ctx.fillRect(-w / 2, -8 * S, w, 16 * S);
       }
       ctx.restore();
-      // 첫 안내 화살
-      if (st.hintSlot === s.id) {
-        const bob = Math.sin(t * 6) * 5;
-        drawHintArrow(x, y - 40 * S + bob, S);
-      }
     });
   }
 

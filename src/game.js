@@ -1132,8 +1132,13 @@ const G = (function () {
 
     if (S.hintT > 0) S.hintT -= dt;
     else if (S.screen === 'day' && S.night === 1 && !S.slots.some(s => s.b) && !S.hintSlot) {
-      const s = S.slots[0];
-      if (s) S.hintSlot = s.id;
+      let best = null, bd = 1e9;
+      S.slots.forEach(s2 => {
+        if (s2.b) return;
+        const d = S.hero ? dist(s2, S.hero) : 1e9;
+        if (d < bd) { bd = d; best = s2; }
+      });
+      if (best) S.hintSlot = best.id;
     }
   }
 
