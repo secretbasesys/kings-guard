@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+assets_raw/
+shots/
+*.json
+!games.json

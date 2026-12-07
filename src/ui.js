@@ -1,0 +1,704 @@
+/* ===================================================================
+   KING'S GUARD — ui.js
+   화면 전환 · HUD · 건설/업그레이드 시트 · 조이스틱 · 도감
+   =================================================================== */
+'use strict';
+
+const UI = (function () {
+  const $ = function (id) { return document.getElementById(id); };
+  const A_ = function (n) {
+    const assets = window.KG_ASSETS || {};
+    return assets[n] || ('assets/' + n + '.webp');
+  };
+
+  let canvas = null, stage = null;
+  let curScreen = null, curBf = null;
+  let buildSlot = null, editingSlot = null;
+  let introBf = null, introWeapon = 'sword';
+  let codexTab = 'foe';
+  let keys = {};
+  let drag = null;
+  let toastTimer = 0, bannerTimer = 0, coachTimer = 0;
+  let lastWaveKey = '', lastBossId = null;
+  let ready = false;
+
+  /* ---------------- 초기화 ---------------- */
+  function init() {
+    canvas = $('game'); stage = $('stage');
+    setArt();
+    bind();
+    layout();
+    window.addEventListener('resize', layout);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', layout);
+    window.addEventListener('orientationchange', function () { setTimeout(layout, 120); });
+    ready = true;
+  }
+
+  function setArt() {
+    const t = document.querySelector('#sc-title .title-art');
+    if (t) t.style.backgroundImage = 'url("' + (window.KG_ASSETS ? window.KG_ASSETS.title : 'assets/title.webp') + '")';
+    $('verTag').textContent = 'v' + D.VERSION;
+  }
+
+  function layout() {
+    if (!canvas || !stage) return;
+    const r = stage.getBoundingClientRect();
+    const pad = r.width > r.height && r.height < 520 ? 8 : 14;
+    let w = Math.max(120, r.width - pad), h = Math.max(120, r.height - pad);
+    const size = Math.floor(Math.min(w, h));
+    if (size === lastSize) return;
+    lastSize = size;
+    R.fit(canvas, size, size);
+  }
+  let lastSize = 0;
+
+  /* ---------------- 이벤트 ---------------- */
+  function bind() {
+    $('btnNew').addEventListener('click', function () { A.sfx('click'); G.clearRun(); showMap(); });
+    $('btnContinue').addEventListener('click', function () {
+      A.sfx('click');
+      if (G.loadRun()) { G.S.screen = 'day'; onState(); } else { showMap(); }
+    });
+    $('btnCodexTitle').addEventListener('click', function () { A.sfx('click'); codexTab = 'foe'; G.S.screen = 'codex'; onState(); });
+    $('btnCodexBack').addEventListener('click', function () { A.sfx('click'); backFromCodex(); });
+    $('btnMapBack').addEventListener('click', function () { A.sfx('click'); G.S.screen = 'title'; onState(); });
+    $('btnIntroBack').addEventListener('click', function () { A.sfx('click'); showMap(); });
+    $('btnIntroStart').addEventListener('click', function () {
+      A.sfx('click');
+      if (introBf === 'endless') { G.newRun('endless', introWeapon); }
+      else G.newRun(introBf, introWeapon);
+      G.coach(D.COACH.slot, 4.5);
+      onState();
+    });
+    $('btnNight').addEventListener('click', function () { A.sfx('click'); G.startNight(); onState(); });
+    $('btnSkill').addEventListener('click', function () { G.heroSkill(); });
+    $('btnSettings').addEventListener('click', function () { A.sfx('click'); G.S.screen = 'settings'; onState(); });
+    $('btnSetBack').addEventListener('click', function () { A.sfx('click'); G.S.screen = G.S.waveState && !G.S.isNight ? 'day' : 'day'; onState(); });
+    $('btnDawnNext').addEventListener('click', afterDawn);
+    $('btnRetry').addEventListener('click', function () { A.sfx('click'); G.retryNight(); onState(); });
+    $('btnLeave').addEventListener('click', function () { A.sfx('click'); G.clearRun(); showMap(); });
+    $('btnClearMap').addEventListener('click', function () { A.sfx('click'); G.clearRun(); showMap(); });
+    $('btnClearAgain').addEventListener('click', function () {
+      A.sfx('click');
+      const bf = G.S.bf;
+      G.newRun(bf, G.S.weapon); onState();
+    });
+    $('btnWipe').addEventListener('click', function () {
+      G.clearRun();
+      try { localStorage.removeItem('kg_meta_v1'); } catch (e) { }
+      metaReset();
+      toast('저장을 지웠습니다');
+      onState();
+    });
+    $('tgMusic').addEventListener('click', function () {
+      const on = !G.S.settings.music;
+      G.S.settings.music = on; G.meta.settings.music = on; G.saveMeta();
+      A.music(on); syncToggles();
+    });
+    $('tgSfx').addEventListener('click', function () {
+      const on = !G.S.settings.sfx;
+      G.S.settings.sfx = on; G.meta.settings.sfx = on; G.saveMeta();
+      A.sfxOn(on); syncToggles();
+    });
+    document.querySelectorAll('.close-sheet').forEach(function (b) {
+      b.addEventListener('click', function () { closeSheets(); });
+    });
+    $('shade').addEventListener('click', closeSheets);
+
+    // 캔버스 입력
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onUp);
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    // 키보드
+    window.addEventListener('keydown', function (e) {
+      const k = e.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].indexOf(k) >= 0) e.preventDefault();
+      if (k === ' ' && !e.repeat) { G.heroSkill(); return; }
+      if (k === 'escape') { closeSheets(); return; }
+      keys[k] = true;
+      if (k === 'w' || k === 'arrowup') keys.up = true;
+      if (k === 's' || k === 'arrowdown') keys.down = true;
+      if (k === 'a' || k === 'arrowleft') keys.left = true;
+      if (k === 'd' || k === 'arrowright') keys.right = true;
+      applyKeys();
+    });
+    window.addEventListener('keyup', function (e) {
+      const k = e.key.toLowerCase();
+      keys[k] = false;
+      if (k === 'w' || k === 'arrowup') keys.up = false;
+      if (k === 's' || k === 'arrowdown') keys.down = false;
+      if (k === 'a' || k === 'arrowleft') keys.left = false;
+      if (k === 'd' || k === 'arrowright') keys.right = false;
+      applyKeys();
+    });
+  }
+
+  function metaReset() { G.meta.ach = {}; G.meta.cleared = {}; G.meta.best = { endless: 0 }; G.meta.totalKills = 0; G.meta.totalGold = 0; }
+
+  function applyKeys() {
+    let x = 0, y = 0;
+    if (keys.left) x -= 1; if (keys.right) x += 1;
+    if (keys.up) y -= 1; if (keys.down) y += 1;
+    G.setInput(x, y);
+    if (x || y) G.S.joy = null;
+  }
+
+  function onDown(e) {
+    if (!ready) return;
+    canvas.setPointerCapture(e.pointerId);
+    const r = canvas.getBoundingClientRect();
+    drag = {
+      id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false,
+      cx: e.clientX - r.left, cy: e.clientY - r.top
+    };
+    G.S.joy = { active: true, x: drag.cx, y: drag.cy, dx: 0, dy: 0 };
+  }
+  function onMove(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    const d = Math.hypot(dx, dy);
+    if (d > 8) drag.moved = true;
+    const r = canvas.getBoundingClientRect();
+    if (d > 8) {
+      const m = Math.min(1, d / 46);
+      G.setInput(dx / d * m, dy / d * m);
+      if (G.S.joy) { G.S.joy.dx = dx / Math.max(d, 1) * m; G.S.joy.dy = dy / Math.max(d, 1) * m; }
+    }
+  }
+  function onUp(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const moved = drag.moved;
+    const cx = drag.cx, cy = drag.cy;
+    drag = null;
+    G.setInput(0, 0);
+    G.S.joy = null;
+    if (!moved) tapWorld(cx, cy);
+  }
+
+  function tapWorld(cx, cy) {
+    const S = G.S;
+    if (S.screen !== 'day') return;
+    const wp = R.toWorld(cx, cy);
+    const wx = wp.x, wy = wp.y;
+    // 건물
+    for (let i = 0; i < S.slots.length; i++) {
+      const s = S.slots[i];
+      if (s.b && Math.hypot(wx - s.b.x, wy - (s.b.y - 12)) < 52) { openBuilding(s); return; }
+    }
+    for (let i = 0; i < S.slots.length; i++) {
+      const s = S.slots[i];
+      if (!s.b && Math.hypot(wx - s.x, wy - s.y) < 58) { openBuild(s); return; }
+    }
+  }
+
+  /* ---------------- 화면 ---------------- */
+  function showMap() {
+    G.S.screen = 'map';
+    onState();
+  }
+
+  function backFromCodex() {
+    G.S.screen = (G.S.slots && G.S.slots.length && !G.S.dead) ? 'day' : 'title';
+    if (G.S.bf && G.S.screen === 'day' && !G.S.hero) G.S.screen = 'title';
+    onState();
+  }
+
+  function onState() {
+    if (!ready) return;
+    const S = G.S;
+    if (curScreen !== S.screen) {
+      curScreen = S.screen;
+      document.querySelectorAll('.screen').forEach(function (el) { el.classList.add('hidden'); });
+      const map = {
+        title: 'sc-title', map: 'sc-map', intro: 'sc-intro', dawn: 'sc-dawn',
+        perk: 'sc-perk', defeat: 'sc-defeat', clear: 'sc-clear', codex: 'sc-codex', settings: 'sc-settings'
+      };
+      if (map[S.screen]) $(map[S.screen]).classList.remove('hidden');
+      $('hud').classList.toggle('hidden', S.screen !== 'day');
+      $('dock').classList.toggle('hidden', S.screen !== 'day');
+      const showNightBtn = S.screen === 'day' && !S.isNight;
+      $('btnNight').classList.toggle('hidden', !showNightBtn);
+      if (S.screen !== 'day') closeSheets();
+      if (S.screen === 'title') refreshTitle();
+      if (S.screen === 'map') refreshMap();
+      if (S.screen === 'intro') refreshIntro();
+      if (S.screen === 'dawn') refreshDawn();
+      if (S.screen === 'defeat') refreshDefeat();
+      if (S.screen === 'clear') refreshClear();
+      if (S.screen === 'codex') refreshCodex();
+      if (S.screen === 'settings') { syncToggles(); $('setInfo').textContent = '킹스 가드 v' + D.VERSION + ' · 저장은 이 기기에만 남습니다'; }
+    }
+    refreshHud();
+    if (S.screen === 'day') {
+      $('btnNight').classList.toggle('hidden', S.isNight);
+    }
+  }
+
+  function refreshTitle() {
+    const has = G.hasRun();
+    $('btnContinue').classList.toggle('hidden', !has);
+    $('bestTag').textContent = '무한 밤 최고 ' + (G.meta.best.endless || 0) + '일';
+    const cleared = Object.keys(G.meta.cleared).filter(function (k) { return G.meta.cleared[k]; }).length;
+    $('clearTag').textContent = '클리어 ' + cleared + '/3';
+  }
+
+  function refreshMap() {
+    const list = $('mapList');
+    list.innerHTML = '';
+    const cleared = G.meta.cleared || {};
+    D.BATTLEFIELDS.forEach(function (bf, i) {
+      const prev = i === 0 ? true : !!cleared[D.BATTLEFIELDS[i - 1].id];
+      const card = document.createElement('button');
+      card.className = 'map-card' + (prev ? '' : ' locked');
+      const nights = cleared[bf.id] || 0;
+      card.innerHTML =
+        '<div class="mc-art" style="background-image:url(' + A_(bf.art) + ')"></div>' +
+        '<div class="mc-body">' +
+        '<div class="mc-top"><span class="mc-name">' + bf.name + '</span><span class="mc-en">' + bf.en + '</span></div>' +
+        '<div class="mc-desc">' + bf.desc + '</div>' +
+        '<div class="mc-mod">' + bf.mod + '</div>' +
+        '</div>' +
+        '<div class="mc-right">' + (nights ? '<div class="mc-done">클리어 ✓</div>' : '<div class="mc-nights">' + bf.nights + '밤</div>') +
+        '<div>' + (prev ? '보스 · ' + D.ENEMY[bf.boss].name : '잠김') + '</div></div>';
+      card.addEventListener('click', function () {
+        if (!prev) { toast('앞 전장을 먼저 클리어하세요'); A.sfx('click'); return; }
+        A.sfx('click');
+        introBf = bf.id; introWeapon = 'sword';
+        G.S.screen = 'intro';
+        onState();
+      });
+      list.appendChild(card);
+    });
+    // 무한 밤
+    const endlessOpen = Object.keys(cleared).some(function (k) { return cleared[k]; });
+    const ec = document.createElement('button');
+    ec.className = 'map-card' + (endlessOpen ? '' : ' locked');
+    ec.innerHTML =
+      '<div class="mc-art" style="background-image:url(' + A_('bf1') + ');filter:hue-rotate(200deg) saturate(.7)"></div>' +
+      '<div class="mc-body"><div class="mc-top"><span class="mc-name">무한 밤</span><span class="mc-en">ENDLESS NIGHT</span></div>' +
+      '<div class="mc-desc">끝없이 밤이 이어집니다. 5밤마다 보스, 밤마다 강해지는 적.</div>' +
+      '<div class="mc-mod">' + (endlessOpen ? '최고 ' + (G.meta.best.endless || 0) + '일 생존' : '전장 하나를 클리어하면 열립니다') + '</div></div>' +
+      '<div class="mc-right"><div class="mc-nights">∞</div><div>생존 기록</div></div>';
+    ec.addEventListener('click', function () {
+      if (!endlessOpen) { toast('전장 하나를 먼저 클리어하세요'); A.sfx('click'); return; }
+      A.sfx('click');
+      introBf = 'endless'; introWeapon = 'sword';
+      G.S.screen = 'intro'; onState();
+    });
+    list.appendChild(ec);
+  }
+
+  function refreshIntro() {
+    const bf = introBf === 'endless' ? null : D.bf(introBf);
+    const art = bf ? bf.art : 'bf1';
+    $('introArt').style.backgroundImage = 'url(' + A_(art) + ')';
+    $('introKicker').textContent = bf ? ('전장 ' + (D.BATTLEFIELDS.indexOf(bf) + 1)) : '무한 밤';
+    $('introName').textContent = bf ? bf.name : '무한 밤';
+    $('introDesc').textContent = bf ? bf.desc : '성채 하나로 끝없는 밤을 버팁니다. 5밤마다 보스가 찾아옵니다.';
+    const chips = $('introChips');
+    chips.innerHTML = '';
+    const items = bf
+      ? [bf.nights + '밤', bf.lanes.length + '방 길목', '보스 · ' + D.ENEMY[bf.boss].name, bf.mod]
+      : ['무한', '4방 길목', '5밤마다 보스', '밤마다 +13% 강화'];
+    items.forEach(function (s) { const sp = document.createElement('span'); sp.textContent = s; chips.appendChild(sp); });
+    const wl = $('weaponList');
+    wl.innerHTML = '';
+    Object.keys(D.WEAPONS).forEach(function (k) {
+      const w = D.WEAPONS[k];
+      const c = document.createElement('button');
+      c.className = 'weapon-card' + (introWeapon === k ? ' sel' : '');
+      c.innerHTML = '<div class="wc-art" style="background-image:url(' + A_(w.icon) + ')"></div>' +
+        '<b>' + w.name + '</b><span>' + w.line + '</span>';
+      c.addEventListener('click', function () {
+        introWeapon = k; A.sfx('click');
+        document.querySelectorAll('.weapon-card').forEach(function (x) { x.classList.remove('sel'); });
+        c.classList.add('sel');
+      });
+      wl.appendChild(c);
+    });
+  }
+
+  function refreshDawn() {
+    const st = G.S.lastSettle || { kills: 0, tax: 0, base: 0, total: 0, night: G.S.night };
+    $('dawnKicker').textContent = (st.night + 1) + '일차 아침';
+    const rows = $('settleRows');
+    rows.innerHTML =
+      '<div class="settle-row"><span>적 처치</span><b>+' + st.kills + '</b></div>' +
+      '<div class="settle-row' + (st.tax ? '' : ' dim') + '"><span>풍차 세금</span><b>+' + st.tax + '</b></div>' +
+      '<div class="settle-row"><span>성채 세금</span><b>+' + st.base + '</b></div>';
+    $('settleTotal').textContent = '+' + st.total;
+  }
+
+  function refreshDefeat() {
+    const S = G.S;
+    $('defeatLine').textContent = S.endless
+      ? (S.night + '일 생존 · 최고 ' + (G.meta.best.endless || 0) + '일')
+      : (S.night + '일차 밤, 성채가 무너졌습니다');
+  }
+
+  function refreshClear() {
+    const S = G.S;
+    $('clearKicker').textContent = S.endless ? '무한 밤' : '전장 클리어';
+    $('clearName').textContent = S.endless ? (S.night + '일 생존') : D.bf(S.bf).name;
+    const stats = $('clearStats');
+    stats.innerHTML =
+      '<div class="settle-row"><span>쓰러뜨린 적</span><b>' + S.kills + '</b></div>' +
+      '<div class="settle-row"><span>모은 금화</span><b>' + S.goldEarned + '</b></div>' +
+      '<div class="settle-row"><span>왕국 특전</span><b>' + Object.keys(S.perks).length + '</b></div>';
+  }
+
+  function afterDawn() {
+    A.sfx('click');
+    const choices = G.perkChoices();
+    if (choices.length) {
+      buildPerk(choices);
+      G.S.screen = 'perk';
+      onState();
+    } else {
+      G.nextNight(); onState();
+    }
+  }
+
+  function buildPerk(choices) {
+    const list = $('perkList');
+    list.innerHTML = '';
+    choices.forEach(function (p) {
+      const c = document.createElement('button');
+      c.className = 'perk-card';
+      c.innerHTML = '<div class="pc-ic">' + perkGlyph(p.id) + '</div><div><b>' + p.name + '</b><span>' + p.desc + '</span></div>';
+      c.addEventListener('click', function () {
+        A.sfx('upgrade');
+        G.takePerk(p.id);
+        G.nextNight();
+        onState();
+      });
+      list.appendChild(c);
+    });
+  }
+
+  function perkGlyph(id) {
+    const map = {
+      castle: '⌂', archer: '➶', wall: '▮', tax: '◉', wrath: '⚔', boots: '»',
+      spin: '⟳', garrison: '⛨', mill: '✿', bless: '✦', vigor: '❤', torch: '✹'
+    };
+    return '<span style="font-size:22px;color:#ffe9a8">' + (map[id] || '✦') + '</span>';
+  }
+
+  /* ---------------- HUD ---------------- */
+  function refreshHud() {
+    const S = G.S;
+    if (!S.castle) return;
+    const pct = Math.max(0, Math.min(1, S.castle.hp / S.castle.max));
+    $('hpfill').style.width = (pct * 100) + '%';
+    $('hptext').textContent = Math.ceil(S.castle.hp);
+    $('goldtext').textContent = S.gold;
+    $('daychip').textContent = S.night + '일차 · ' + (S.isNight ? '밤' : '낮');
+    const wc = $('wavechip');
+    if (S.isNight && S.waveCount) {
+      wc.classList.remove('hidden');
+      wc.textContent = '웨이브 ' + (S.waveIdx + 1) + '/' + S.waveCount;
+    } else wc.classList.add('hidden');
+    $('heroName').textContent = D.WEAPONS[S.weapon].name + ' 기사';
+    const perkNames = Object.keys(S.perks).map(function (k) {
+      const p = D.PERKS.find(function (x) { return x.id === k; });
+      return p ? p.name : '';
+    }).filter(Boolean);
+    $('heroPerks').textContent = perkNames.length ? '· ' + perkNames.slice(0, 3).join(' · ') : '';
+    refreshStrip();
+  }
+
+  let stripKey = '';
+  function refreshStrip() {
+    const S = G.S;
+    const bf = G.bfDef();
+    const total = S.endless ? Math.max(5, Math.min(9, S.night + 2)) : bf.nights;
+    const key = S.bf + ':' + S.night + ':' + total + ':' + S.isNight + ':' + S.waveIdx + ':' + S.waveCount;
+    if (key === stripKey) return;
+    stripKey = key;
+    const dots = $('nightDots');
+    let html = '';
+    for (let i = 1; i <= total; i++) {
+      let cls = '';
+      if (i < S.night) cls = 'done';
+      else if (i === S.night) cls = 'now';
+      if (!S.endless && i === bf.nights && i !== S.night) cls += ' boss';
+      if (!S.endless && i === bf.nights && i === S.night) cls += ' boss';
+      html += '<i class="' + cls + '"></i>';
+    }
+    dots.innerHTML = html;
+    $('stripLine').textContent = S.isNight
+      ? S.night + '일차 밤 · 웨이브 ' + Math.min(S.waveIdx + 1, S.waveCount) + ' / ' + S.waveCount
+      : S.night + '일차 낮 · 성을 세우고 밤을 준비하세요';
+  }
+
+  function tick(dt) {
+    const S = G.S;
+    if (!ready) return;
+    // 스킬 쿨
+    if (S.hero) {
+      const max = D.skill.cd * (S.perks.spin ? 0.78 : 1);
+      const r = Math.max(0, Math.min(1, S.hero.skillCd / max));
+      $('skillcd').style.setProperty('--p', (r * 360) + 'deg');
+      $('btnSkill').classList.toggle('cool', r > 0.02);
+      const hf = $('herofill');
+      hf.style.width = (Math.max(0, S.hero.hp / S.hero.maxhp) * 100) + '%';
+    }
+    if (S.screen === 'day' || S.isNight) refreshHud();
+
+    // 보스 바
+    const bb = $('bossbar');
+    if (S.boss) {
+      bb.classList.remove('hidden');
+      $('bossname').textContent = S.boss.def.name + (S.boss.enraged ? ' · 격노' : '');
+      $('bossfill').style.width = Math.max(0, (S.boss.hp / S.boss.maxhp) * 100) + '%';
+    } else bb.classList.add('hidden');
+
+    // 웨이브 배너
+    const key = S.isNight ? (S.night + ':' + S.waveIdx + ':' + S.waveState) : '';
+    if (key && key !== lastWaveKey) {
+      lastWaveKey = key;
+      if (S.waveState === 'pre' && S.waveIdx > 0) showBanner('웨이브 ' + (S.waveIdx + 1) + ' / ' + S.waveCount);
+    }
+    if (!S.isNight) lastWaveKey = '';
+
+    // 코치
+    const c = $('coach');
+    if (S.coachT > 0 && S.coach) { c.classList.remove('hidden'); c.textContent = S.coach; }
+    else c.classList.add('hidden');
+
+    if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $('toast').classList.add('hidden'); }
+    if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('wavebanner').classList.add('hidden'); }
+  }
+
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg; el.classList.remove('hidden');
+    toastTimer = 2.0;
+  }
+  function showBanner(msg) {
+    const el = $('wavebanner');
+    el.textContent = msg; el.classList.remove('hidden');
+    el.style.animation = 'none'; void el.offsetWidth; el.style.animation = 'bannerIn .5s ease';
+    bannerTimer = 1.5;
+  }
+  function bossBanner(name) {
+    showBanner('BOSS · ' + name);
+    bannerTimer = 2.0;
+  }
+
+  /* ---------------- 시트 ---------------- */
+  function openBuild(slot) {
+    if (G.S.isNight) { toast('밤에는 지을 수 없습니다'); return; }
+    buildSlot = slot.id;
+    const grid = $('buildGrid');
+    grid.innerHTML = '';
+    $('buildGold').textContent = '◉ ' + G.S.gold;
+    Object.keys(D.BUILD).forEach(function (k) {
+      const b = D.BUILD[k];
+      const cost = b.cost[0];
+      const card = document.createElement('button');
+      card.className = 'build-card' + (G.S.gold < cost ? ' cant' : '');
+      card.innerHTML = '<div class="bc-ic"></div>' +
+        '<div class="bc-t"><b>' + b.name + '</b><span>' + b.line[0] + '</span></div>' +
+        '<div class="bc-cost">◉' + cost + '</div>';
+      card.querySelector('.bc-ic').appendChild(iconBox(k));
+      card.addEventListener('click', function () {
+        if (!G.build(buildSlot, k)) { toast('금화가 부족합니다'); return; }
+        closeSheets();
+        onState();
+        G.coach('탭으로 건물을 업그레이드할 수 있습니다', 3);
+      });
+      grid.appendChild(card);
+    });
+    openSheet('sheetBuild');
+    A.sfx('click');
+  }
+
+  function openBuilding(slot) {
+    if (G.S.isNight) { toast('밤에는 손볼 수 없습니다'); return; }
+    editingSlot = slot.id;
+    const b = slot.b;
+    const st = D.bstat(b, G.S.perks);
+    $('bIcon').innerHTML = ''; $('bIcon').appendChild(iconBox(b.branch || b.type));
+    $('bName').textContent = st.name;
+    $('bTier').textContent = b.tier + '단계 · ' + (b.branch ? D.BRANCH[b.branch].name : D.BUILD[b.type].tierName[b.tier - 1]);
+    const stats = [];
+    stats.push('HP ' + Math.round(st.maxhp));
+    if (b.type === 'tower') { stats.push('피해 ' + st.dmg); stats.push('사거리 ' + st.range); if (st.splash) stats.push('광역 ' + st.splash); if (st.pierce) stats.push('관통 ' + st.pierce); }
+    if (b.type === 'wall') { stats.push('가시 ' + st.thorns); }
+    if (b.type === 'barracks') { stats.push('수비병 ' + st.guards); stats.push('수비병 HP ' + st.guardHp); }
+    if (b.type === 'mill') { stats.push('세금 +' + st.tax); }
+    const row = $('bStats');
+    row.innerHTML = '';
+    stats.forEach(function (s) { const sp = document.createElement('span'); sp.textContent = s; row.appendChild(sp); });
+
+    const up = $('btnUpgrade');
+    const br = $('bBranch');
+    br.classList.add('hidden');
+    if (b.tier >= 3) {
+      if (!b.branch && (b.type === 'tower' || b.type === 'barracks')) {
+        up.classList.add('hidden');
+        br.classList.remove('hidden');
+        br.innerHTML = '';
+        Object.keys(D.BRANCH).forEach(function (k) {
+          const x = D.BRANCH[k];
+          if (x.of !== b.type) return;
+          const c = document.createElement('button');
+          c.className = 'branch-card';
+          c.innerHTML = '<b>' + x.name + '</b><span>' + x.line + '</span>';
+          c.addEventListener('click', function () {
+            if (G.branch(editingSlot, k)) { closeSheets(); onState(); }
+          });
+          br.appendChild(c);
+        });
+      } else {
+        up.classList.add('hidden');
+        $('bTier').textContent = '3단계 · 완성';
+      }
+    } else {
+      up.classList.remove('hidden');
+      const cost = D.upgradeCost(b);
+      up.textContent = '업그레이드 · ◉' + cost;
+      up.disabled = G.S.gold < cost;
+      up.onclick = function () {
+        var id = editingSlot;
+        if (G.upgrade(id)) {
+          toast('강화했습니다');
+          var slot2 = G.S.slots.find(function (s) { return s.id === id; });
+          var nb = slot2 && slot2.b;
+          var needBranch = nb && nb.tier >= 3 && !nb.branch && (nb.type === 'tower' || nb.type === 'barracks');
+          closeSheets(); onState();
+          if (needBranch) openBuilding(slot2);
+        } else toast('금화가 부족합니다');
+      };
+    }
+    openSheet('sheetBuilding');
+    A.sfx('click');
+  }
+
+  function iconBox(kind) {
+    const c = document.createElement('canvas');
+    c.width = 44; c.height = 44;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 44, 44);
+    const p = 1.0;
+    g.save();
+    g.translate(22, 40);
+    try { SP.draw(g, kind, 0, 0, p, { tier: 2, branch: null, t: 0 }); } catch (e) { }
+    g.restore();
+    c.style.width = '34px'; c.style.height = '34px';
+    return c;
+  }
+
+  function openSheet(id) {
+    $('shade').classList.remove('hidden');
+    $('sheetBuild').classList.add('hidden');
+    $('sheetBuilding').classList.add('hidden');
+    $(id).classList.remove('hidden');
+  }
+  function closeSheets() {
+    $('shade').classList.add('hidden');
+    $('sheetBuild').classList.add('hidden');
+    $('sheetBuilding').classList.add('hidden');
+    buildSlot = null; editingSlot = null;
+  }
+
+  /* ---------------- 도감 ---------------- */
+  function refreshCodex() {
+    const tabs = $('codexTabs');
+    const tabsDef = [['foe', '적'], ['boss', '보스'], ['b', '건물'], ['perk', '특전'], ['ach', '업적']];
+    tabs.innerHTML = '';
+    tabsDef.forEach(function (t) {
+      const b = document.createElement('button');
+      b.className = 'tab' + (codexTab === t[0] ? ' on' : '');
+      b.textContent = t[1];
+      b.addEventListener('click', function () { codexTab = t[0]; refreshCodex(); A.sfx('click'); });
+      tabs.appendChild(b);
+    });
+    const body = $('codexBody');
+    body.innerHTML = '';
+    if (codexTab === 'foe' || codexTab === 'boss') {
+      const ids = codexTab === 'boss' ? ['boss_goblin', 'boss_troll', 'boss_knight'] : ['goblin', 'garcher', 'orc', 'bat', 'shaman', 'rock', 'dknight'];
+      ids.forEach(function (id) {
+        const e = D.ENEMY[id];
+        const seen = !!G.meta.seen[id] || !!G.meta.ach[id];
+        const it = document.createElement('div');
+        it.className = 'codex-item' + (seen ? '' : ' locked');
+        it.innerHTML = '<div class="cv"></div>' +
+          '<div><b>' + (seen ? e.name : '???') + '</b>' +
+          '<p>' + (seen ? (e.codex || ('HP ' + e.hp + ' · 공격 ' + e.dmg + (e.range ? ' · 사거리 ' + e.range : ''))) : '아직 만나지 못했습니다') + '</p></div>';
+        it.querySelector('.cv').appendChild(spriteBox(e.spr, e.boss));
+        body.appendChild(it);
+      });
+    } else if (codexTab === 'b') {
+      Object.keys(D.BUILD).forEach(function (k) {
+        const b = D.BUILD[k];
+        const it = document.createElement('div');
+        it.className = 'codex-item';
+        it.innerHTML = '<div class="cv"></div><div><b>' + b.name + '</b><p>' + b.codex + '</p></div>';
+        it.querySelector('.cv').appendChild(iconBox(k));
+        body.appendChild(it);
+      });
+      Object.keys(D.BRANCH).forEach(function (k) {
+        const br = D.BRANCH[k];
+        const it = document.createElement('div');
+        it.className = 'codex-item';
+        it.innerHTML = '<div class="cv"></div><div><b>' + br.name + '</b><p>' + br.line + ' · ' + D.BUILD[br.of].name + ' 3단계 분기</p></div>';
+        it.querySelector('.cv').appendChild(iconBox(br.id));
+        body.appendChild(it);
+      });
+    } else if (codexTab === 'perk') {
+      D.PERKS.forEach(function (p) {
+        const it = document.createElement('div');
+        it.className = 'codex-item';
+        it.innerHTML = '<div class="cv">' + perkGlyph(p.id) + '</div><div><b>' + p.name + '</b><p>' + p.desc + '</p></div>';
+        body.appendChild(it);
+      });
+    } else {
+      const done = Object.keys(G.meta.ach || {}).length;
+      const head = document.createElement('div');
+      head.className = 'settle-row';
+      head.innerHTML = '<span>달성</span><b>' + done + ' / ' + D.ACH.length + '</b>';
+      body.appendChild(head);
+      D.ACH.forEach(function (a) {
+        const ok = !!G.meta.ach[a.id];
+        const it = document.createElement('div');
+        it.className = 'codex-item' + (ok ? '' : ' locked');
+        it.innerHTML = '<div class="cv">' + (ok ? '<span style="color:#63e08c;font-size:18px">✓</span>' : '<span style="font-size:16px">·</span>') + '</div>' +
+          '<div><b>' + a.name + '</b><p>' + a.desc + '</p></div>';
+        body.appendChild(it);
+      });
+    }
+  }
+
+  function spriteBox(name, big) {
+    const c = document.createElement('canvas');
+    c.width = 44; c.height = 44;
+    const g = c.getContext('2d');
+    g.save(); g.translate(22, 43);
+    const p = 44 / (big ? 52 : 28);
+    try { SP.draw(g, name, 0, 0, p, {}); } catch (e) { }
+    g.restore();
+    c.style.width = '42px'; c.style.height = '42px';
+    return c;
+  }
+
+  function syncToggles() {
+    $('tgMusic').textContent = G.S.settings.music ? '켜짐' : '꺼짐';
+    $('tgMusic').classList.toggle('off', !G.S.settings.music);
+    $('tgSfx').textContent = G.S.settings.sfx ? '켜짐' : '꺼짐';
+    $('tgSfx').classList.toggle('off', !G.S.settings.sfx);
+  }
+
+  return {
+    init: init, onState: onState, tick: tick, toast: toast, bossBanner: bossBanner,
+    layout: layout, showMap: showMap, refreshCodex: refreshCodex,
+    get ready() { return ready; }
+  };
+})();
+
+/* 전역 노출: game.js/main.js의 window.UI 참조용 */
+window.UI = UI;

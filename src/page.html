@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a140f">
+<meta name="description" content="킹스 가드 — 낮에 성을 세우고 밤에 왕국을 지키는 16비트 픽셀 성채 디펜스">
+<title>킹스 가드 · KING'S GUARD</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<div id="app">
+
+  <header id="hud" class="hud">
+    <div class="hud-l">
+      <div class="hp" title="성채 체력">
+        <span class="hp-ic">◈</span>
+        <div class="hp-bar"><i id="hpfill"></i></div>
+        <b id="hptext">240</b>
+      </div>
+      <div class="chips">
+        <span id="daychip" class="chip">1일차 · 낮</span>
+        <span id="wavechip" class="chip wave hidden">웨이브 1/3</span>
+      </div>
+    </div>
+    <div class="hud-r">
+      <span class="gold"><i>◉</i><b id="goldtext">80</b></span>
+      <button id="btnSettings" class="iconbtn" aria-label="설정">☰</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="game" aria-label="킹스 가드 전장"></canvas>
+    <div id="topstrip" class="topstrip">
+      <div class="night-dots" id="nightDots"></div>
+      <div class="strip-line" id="stripLine">1일차 · 낮</div>
+    </div>
+    <div id="coach" class="coach hidden"></div>
+    <div id="bossbar" class="bossbar hidden">
+      <span id="bossname">고블린 족장</span>
+      <div class="boss-hp"><i id="bossfill"></i></div>
+    </div>
+    <button id="btnNight" class="nightbtn">밤 시작</button>
+    <div id="wavebanner" class="wavebanner hidden"></div>
+    <div id="toast" class="toast hidden"></div>
+  </main>
+
+  <footer id="dock" class="dock">
+    <div class="dock-l">
+      <div class="hero-name"><b id="heroName">장검 기사</b><span id="heroPerks"></span></div>
+      <div class="hero-hp"><i id="herofill"></i></div>
+    </div>
+    <button id="btnSkill" class="skill" aria-label="회전 일격">
+      <span class="sk-label">회전 일격</span>
+      <span class="sk-key">SPACE</span>
+      <i class="sk-cd" id="skillcd"></i>
+    </button>
+  </footer>
+
+  <div id="screens">
+
+    <section id="sc-title" class="screen title">
+      <div class="title-art"></div>
+      <div class="title-inner">
+        <div class="title-top">
+          <span class="ver" id="verTag">v1.0.0</span>
+        </div>
+        <div class="logo">
+          <span class="logo-en">KING'S GUARD</span>
+          <h1>킹스 가드</h1>
+          <p class="tagline">낮에 성을 세우고, 밤에 왕국을 지킨다</p>
+        </div>
+        <div class="title-actions">
+          <button id="btnContinue" class="btn primary hidden">이어서</button>
+          <button id="btnNew" class="btn primary">새 여정</button>
+          <button id="btnCodexTitle" class="btn ghost">도감</button>
+        </div>
+        <div class="title-foot">
+          <span id="bestTag">무한 밤 최고 0일</span>
+          <span class="dot">·</span>
+          <span id="clearTag">클리어 0/3</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="sc-map" class="screen map hidden">
+      <div class="sheet-head">
+        <button id="btnMapBack" class="iconbtn" aria-label="뒤로">‹</button>
+        <h2>전장 선택</h2>
+        <span class="head-sp"></span>
+      </div>
+      <div id="mapList" class="map-list"></div>
+      <div class="map-foot">밤이 지날수록 강해집니다. 성벽을 세우고, 기사를 몰아 지키세요.</div>
+    </section>
+
+    <section id="sc-intro" class="screen intro hidden">
+      <div class="intro-art" id="introArt"></div>
+      <div class="intro-body">
+        <span class="kicker" id="introKicker">전장 1</span>
+        <h2 id="introName">에메랄드 평원</h2>
+        <p class="intro-desc" id="introDesc"></p>
+        <div class="intro-chips" id="introChips"></div>
+        <div class="weapon-title">영웅 무기</div>
+        <div id="weaponList" class="weapon-list"></div>
+        <button id="btnIntroStart" class="btn primary wide">전장으로</button>
+        <button id="btnIntroBack" class="btn ghost small">돌아가기</button>
+      </div>
+    </section>
+
+    <section id="sc-dawn" class="screen dawn hidden">
+      <div class="card dawn-card">
+        <div class="dawn-sun"></div>
+        <span class="kicker" id="dawnKicker">3일차 아침</span>
+        <h2>밤을 지켜냈습니다</h2>
+        <div class="settle" id="settleRows"></div>
+        <div class="settle-total"><span>오늘 금화</span><b id="settleTotal">+0</b></div>
+        <button id="btnDawnNext" class="btn primary wide">계속</button>
+        <p class="tiny">건물은 아침에 무료로 복구됩니다 · 풍차만 그날 세금을 잃습니다</p>
+      </div>
+    </section>
+
+    <section id="sc-perk" class="screen perk hidden">
+      <div class="perk-head">
+        <span class="kicker">왕국 특전</span>
+        <h2>한 가지를 고르세요</h2>
+        <p class="tiny">밤마다 하나씩 쌓입니다</p>
+      </div>
+      <div id="perkList" class="perk-list"></div>
+    </section>
+
+    <section id="sc-defeat" class="screen defeat hidden">
+      <div class="card defeat-card">
+        <span class="kicker">성채 함락</span>
+        <h2>성이 무너졌습니다</h2>
+        <p id="defeatLine" class="tiny"></p>
+        <div class="defeat-actions">
+          <button id="btnRetry" class="btn primary wide">그 밤부터 다시</button>
+          <button id="btnLeave" class="btn ghost wide">전장 떠나기</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="sc-clear" class="screen clear hidden">
+      <div class="card clear-card">
+        <div class="crown">♛</div>
+        <span class="kicker" id="clearKicker">전장 클리어</span>
+        <h2 id="clearName">에메랄드 평원</h2>
+        <div class="clear-stats" id="clearStats"></div>
+        <div class="clear-actions">
+          <button id="btnClearMap" class="btn primary wide">지도로</button>
+          <button id="btnClearAgain" class="btn ghost wide">한 번 더</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="sc-codex" class="screen codex hidden">
+      <div class="sheet-head">
+        <button id="btnCodexBack" class="iconbtn" aria-label="뒤로">‹</button>
+        <h2>도감</h2>
+        <span class="head-sp"></span>
+      </div>
+      <div class="tabs" id="codexTabs"></div>
+      <div class="codex-body" id="codexBody"></div>
+    </section>
+
+    <section id="sc-settings" class="screen settings hidden">
+      <div class="sheet-head">
+        <button id="btnSetBack" class="iconbtn" aria-label="뒤로">‹</button>
+        <h2>설정</h2>
+        <span class="head-sp"></span>
+      </div>
+      <div class="set-list">
+        <div class="set-row"><span>배경 음악</span><button id="tgMusic" class="toggle">켜짐</button></div>
+        <div class="set-row"><span>효과음</span><button id="tgSfx" class="toggle">켜짐</button></div>
+        <div class="set-row"><span>진행 저장 지우기</span><button id="btnWipe" class="toggle danger">지우기</button></div>
+      </div>
+      <p class="tiny center" id="setInfo"></p>
+    </section>
+
+    <!-- 하단 시트 -->
+    <div id="shade" class="shade hidden"></div>
+
+    <div id="sheetBuild" class="sheet hidden">
+      <div class="sheet-grip"></div>
+      <div class="sheet-title"><b>무엇을 세울까요?</b><span id="buildGold">◉ 80</span></div>
+      <div id="buildGrid" class="build-grid"></div>
+      <button class="btn ghost wide close-sheet">닫기</button>
+    </div>
+
+    <div id="sheetBuilding" class="sheet hidden">
+      <div class="sheet-grip"></div>
+      <div class="b-head">
+        <div class="b-icon" id="bIcon"></div>
+        <div>
+          <b id="bName">성벽</b>
+          <div class="b-tier" id="bTier">1단계 · 목책</div>
+        </div>
+      </div>
+      <div class="b-stats" id="bStats"></div>
+      <div id="bBranch" class="branch-cards hidden"></div>
+      <button id="btnUpgrade" class="btn primary wide">업그레이드</button>
+      <button class="btn ghost wide close-sheet">닫기</button>
+    </div>
+
+  </div>
+</div>
+
+<script src="src/data.js"></script>
+<script src="src/sprites.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/game.js"></script>
+<script src="src/render.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
