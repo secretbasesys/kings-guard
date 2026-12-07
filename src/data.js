@@ -135,7 +135,7 @@ const D = {
   BATTLEFIELDS: [
     {
       id: 'plains', name: '에메랄드 평원', en: 'Emerald Plains', art: 'bf1', accent: '#63e08c',
-      nights: 5, lanes: ['n', 'e', 's', 'w'], slotRs: [205, 355], slotsPerLane: 2,
+      nights: 5, lanes: ['n', 'e', 's', 'w'], slotRs: [200, 310], slotsPerLane: 2,
       boss: 'boss_goblin', desc: '따뜻한 초원 위, 첫 성채. 네 길목에서 고블린이 몰려옵니다.',
       mod: '표준 전장 · 8개 건설 자리'
     },
@@ -147,7 +147,7 @@ const D = {
     },
     {
       id: 'fortress', name: '붉은 요새', en: 'Crimson Keep', art: 'bf3', accent: '#ff7a5c',
-      nights: 7, lanes: ['n', 'e', 's', 'w'], slotRs: [205, 355], slotsPerLane: 2,
+      nights: 7, lanes: ['n', 'e', 's', 'w'], slotRs: [200, 310], slotsPerLane: 2,
       boss: 'boss_knight', desc: '용암 균열 위의 검은 성. 흑기사 군주가 마지막 밤에 옵니다.',
       mod: '4방 길목 · 8개 건설 자리 · 정예 혼성'
     }

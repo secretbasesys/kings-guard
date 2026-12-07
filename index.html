@@ -901,7 +901,7 @@ const D = {
   BATTLEFIELDS: [
     {
       id: 'plains', name: '에메랄드 평원', en: 'Emerald Plains', art: 'bf1', accent: '#63e08c',
-      nights: 5, lanes: ['n', 'e', 's', 'w'], slotRs: [205, 355], slotsPerLane: 2,
+      nights: 5, lanes: ['n', 'e', 's', 'w'], slotRs: [200, 310], slotsPerLane: 2,
       boss: 'boss_goblin', desc: '따뜻한 초원 위, 첫 성채. 네 길목에서 고블린이 몰려옵니다.',
       mod: '표준 전장 · 8개 건설 자리'
     },
@@ -913,7 +913,7 @@ const D = {
     },
     {
       id: 'fortress', name: '붉은 요새', en: 'Crimson Keep', art: 'bf3', accent: '#ff7a5c',
-      nights: 7, lanes: ['n', 'e', 's', 'w'], slotRs: [205, 355], slotsPerLane: 2,
+      nights: 7, lanes: ['n', 'e', 's', 'w'], slotRs: [200, 310], slotsPerLane: 2,
       boss: 'boss_knight', desc: '용암 균열 위의 검은 성. 흑기사 군주가 마지막 밤에 옵니다.',
       mod: '4방 길목 · 8개 건설 자리 · 정예 혼성'
     }
@@ -1490,17 +1490,16 @@ const SP = (function () {
     R(-3, -26, 5, 6, '#2f3b4d');
     R(-3, -26, 5, 2, '#ffe9a8');
     // 발코니 + 총안
-    R(-11, -34, 22, 5, t === 1 ? C.woodL : C.stoneL);
-    R(-11, -34, 22, 1, C.stoneS);
-    for (var c2 = -11; c2 < 11; c2 += 6) R(c2, -38, 4, 4, t === 1 ? C.wood : C.stone);
+    R(-11, -33, 22, 4, t === 1 ? C.woodL : C.stoneL);
+    R(-11, -33, 22, 1, C.stoneS);
+    for (var c2 = -11; c2 < 11; c2 += 6) R(c2, -36, 4, 4, t === 1 ? C.wood : C.stone);
     // 궁수
-    R(-3, -40, 6, 6, '#7fa25f');
-    R(-4, -43, 8, 3, C.greenD);
-    R(-1, -41, 2, 1, C.skin);
-    R(3, -38, 8, 1, C.woodL);
+    R(-3, -38, 6, 5, '#7fa25f');
+    R(-4, -40, 8, 3, C.greenD);
+    R(-1, -38, 2, 1, C.skin);
+    R(3, -35, 8, 1, C.woodL);
+    R(8, -33, 5, 3, C.green);
     // 깃발
-    R(11, -43, 1, 13, C.woodD);
-    R(12, -43, 8, 4, t === 3 ? C.gold : C.green);
     if (br === 'flame') {
       R(-7, -40, 14, 4, C.stoneS);
       R(-5, -39, 10, 2, C.lavaD);

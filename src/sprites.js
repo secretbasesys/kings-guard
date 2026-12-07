@@ -429,17 +429,16 @@ const SP = (function () {
     R(-3, -26, 5, 6, '#2f3b4d');
     R(-3, -26, 5, 2, '#ffe9a8');
     // 발코니 + 총안
-    R(-11, -34, 22, 5, t === 1 ? C.woodL : C.stoneL);
-    R(-11, -34, 22, 1, C.stoneS);
-    for (var c2 = -11; c2 < 11; c2 += 6) R(c2, -38, 4, 4, t === 1 ? C.wood : C.stone);
+    R(-11, -33, 22, 4, t === 1 ? C.woodL : C.stoneL);
+    R(-11, -33, 22, 1, C.stoneS);
+    for (var c2 = -11; c2 < 11; c2 += 6) R(c2, -36, 4, 4, t === 1 ? C.wood : C.stone);
     // 궁수
-    R(-3, -40, 6, 6, '#7fa25f');
-    R(-4, -43, 8, 3, C.greenD);
-    R(-1, -41, 2, 1, C.skin);
-    R(3, -38, 8, 1, C.woodL);
+    R(-3, -38, 6, 5, '#7fa25f');
+    R(-4, -40, 8, 3, C.greenD);
+    R(-1, -38, 2, 1, C.skin);
+    R(3, -35, 8, 1, C.woodL);
+    R(8, -33, 5, 3, C.green);
     // 깃발
-    R(11, -43, 1, 13, C.woodD);
-    R(12, -43, 8, 4, t === 3 ? C.gold : C.green);
     if (br === 'flame') {
       R(-7, -40, 14, 4, C.stoneS);
       R(-5, -39, 10, 2, C.lavaD);
