@@ -20,7 +20,7 @@ const SP = (function () {
     guard: { w: 22 }, guard_heavy: { w: 24 },
     goblin: { w: 20 }, garcher: { w: 20 }, orc: { w: 25 },
     bat: { w: 22 }, shaman: { w: 23 }, rock: { w: 25 }, dknight: { w: 25 },
-    boss_goblin: { w: 44 }, boss_troll: { w: 53 }, boss_knight: { w: 45 }
+    boss_goblin: { w: 37 }, boss_troll: { w: 45 }, boss_knight: { w: 39 }
   };
 
   /* 건물 타입/분기 → 스프라이트 이름 */
@@ -96,10 +96,12 @@ const SP = (function () {
     const s = size(name, p);
     ctx.drawImage(im, Math.round(x - s.w / 2), Math.round(y - s.h), Math.round(s.w), Math.round(s.h));
     if (o && o.flash && SIL[name]) {
-      const a = ctx.globalAlpha;
-      ctx.globalAlpha = a * 0.5;
+      const a = ctx.globalAlpha, g = ctx.globalCompositeOperation;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = a * 0.42;
       ctx.drawImage(SIL[name], Math.round(x - s.w / 2), Math.round(y - s.h), Math.round(s.w), Math.round(s.h));
       ctx.globalAlpha = a;
+      ctx.globalCompositeOperation = g;
     }
   }
 

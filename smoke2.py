@@ -30,12 +30,18 @@ def main():
             pg.evaluate("KG.debug.toDay()")
             pg.evaluate("KG.debug.startNight()"); pg.wait_for_timeout(3000)
             pg.screenshot(path=f"{SHOTS}/v11_{tag}_night.png")
-            # 업적 토스트 + 보스 바 동시
-            pg.evaluate("KG.debug.spawnBoss()")
-            pg.wait_for_timeout(150)
-            pg.evaluate("""()=>{const e=G.S.boss; if(e){e.x=D.CASTLE.x+170;e.y=D.CASTLE.y+90;}
-               UI.toast('업적 달성 · 왕실 건축가');UI.bossBanner('고블린 족장');return 1}""")
-            pg.wait_for_timeout(420)
+            # 보스 밤: 실제 진행으로 보스 등장 → 업적 토스트 + HP 바
+            pg.evaluate("KG.debug.jump('plains',5); KG.debug.gold(3000)")
+            pg.evaluate("""()=>{const t=['wall','tower','barracks','mill','tower','mill','tower','barracks'];
+              G.S.slots.forEach((s,i)=>KG.debug.build(s.id,t[i%8]));
+              G.S.slots.forEach(s=>{if(s.b){while(G.upgrade(s.id)){}}});return 1}""")
+            pg.click("#btnNight"); pg.wait_for_timeout(900)
+            for i in range(24):
+                st = pg.evaluate("KG.debug.autoplay(6)")
+                if st.get("boss"):
+                    break
+            pg.evaluate("UI.toast('업적 달성 · 한 밤의 학살자');UI.bossBanner('고블린 족장')")
+            pg.wait_for_timeout(260)
             pg.screenshot(path=f"{SHOTS}/v11_{tag}_boss.png")
             print(tag, "errors:", errs[:4])
             ctx.close()
