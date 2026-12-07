@@ -2734,32 +2734,32 @@ const R = (function () {
     g.globalAlpha = 1;
 
     if (bf === 'bridges') {
-      // 강 두 줄기
-      [[0, 0.16], [0.84, 1]].forEach(seg => {
-        for (let y = 0; y < H; y += 4) {
-          const w1 = W * (seg[1] - seg[0]);
-          g.fillStyle = (y / 4) % 5 === 0 ? '#3f7fb5' : '#356ea0';
-          g.fillRect(W * seg[0], y, w1, 4);
-        }
-        // 물결
-        for (let i = 0; i < 60; i++) {
-          const x = W * seg[0] + rnd() * W * (seg[1] - seg[0]);
-          const y = rnd() * H;
-          g.fillStyle = 'rgba(150,210,240,.35)';
-          g.fillRect(Math.round(x), Math.round(y), Math.round(10 * S), Math.max(1, Math.round(2 * S)));
-        }
-      });
-      // 다리
-      [0.08, 0.84].forEach(x0 => {
-        const bw = W * 0.16, by = H * 0.5 - 46 * S, bh = 92 * S;
-        g.fillStyle = '#8d7a5f'; g.fillRect(W * x0, by, bw, bh);
-        g.fillStyle = '#a89577'; g.fillRect(W * x0, by + 4, bw, bh - 8);
-        for (let x = W * x0; x < W * (x0 + 0.16); x += 14 * S) {
-          g.fillStyle = 'rgba(70,58,44,.55)';
-          g.fillRect(Math.round(x), by, Math.max(1, 2 * S), bh);
-        }
-        g.fillStyle = '#6b5a44';
-        g.fillRect(W * x0, by, bw, 3 * S); g.fillRect(W * x0, by + bh - 3 * S, bw, 3 * S);
+      // 성채 섬 + 사방 물
+      g.fillStyle = '#2f6a9c'; g.fillRect(0, 0, W, H);
+      for (let y = 0; y < H; y += 5) {
+        g.fillStyle = (y / 5) % 4 === 0 ? '#3a7cb0' : '#336fa2';
+        g.fillRect(0, y, W, 5);
+      }
+      for (let i2 = 0; i2 < 220; i2++) {
+        const x = rnd() * W, y = rnd() * H;
+        g.fillStyle = rnd() < 0.5 ? 'rgba(160,215,240,.32)' : 'rgba(120,180,220,.22)';
+        g.fillRect(Math.round(x), Math.round(y), Math.round((6 + rnd() * 10) * Math.max(0.6, S * 1.8)), Math.max(1, Math.round(1.6 * Math.max(1, S * 2))));
+      }
+      const [ix, iy] = w2s(500, 500);
+      const IRX = 372 * S, IRY = 372 * S;
+      // 모래톱 → 섬
+      g.fillStyle = '#c9b184';
+      g.beginPath(); g.ellipse(ix, iy, IRX + 9 * Math.max(1, S * 2), IRY + 8 * Math.max(1, S * 2), 0, 0, 6.283); g.fill();
+      g.fillStyle = pal.a;
+      g.beginPath(); g.ellipse(ix, iy, IRX, IRY, 0, 0, 6.283); g.fill();
+      // 다리 회랑(동·서 땅)
+      [-1, 1].forEach(k => {
+        const x0 = ix + k * IRX * 0.9;
+        const x1 = ix + k * W;
+        g.fillStyle = '#c9b184';
+        g.fillRect(Math.min(x0, x1), iy - 66 * S, Math.abs(x1 - x0), 132 * S);
+        g.fillStyle = pal.a;
+        g.fillRect(Math.min(x0, x1), iy - 58 * S, Math.abs(x1 - x0), 116 * S);
       });
     }
 
@@ -2803,9 +2803,41 @@ const R = (function () {
       }
     }
 
+    // 쌍둥이 다리: 물 위 나무 판자 다리
+    if (bf === 'bridges') {
+      const [bx, by] = w2s(500, 500);
+      [-1, 1].forEach(k => {
+        const xa = bx + k * 372 * S * 0.9, xb2 = bx + k * W;
+        const top = by - 50 * S, hh = 100 * S;
+        const L0 = Math.min(xa, xb2), L1 = Math.max(xa, xb2);
+        g.fillStyle = '#7d6a50'; g.fillRect(L0, top, L1 - L0, hh);
+        g.fillStyle = '#a89577'; g.fillRect(L0, top + 3 * S, L1 - L0, hh - 6 * S);
+        const step = Math.max(6, 13 * Math.max(1, S * 2));
+        for (let x = L0; x < L1; x += step) {
+          g.fillStyle = 'rgba(70,58,44,.45)';
+          g.fillRect(Math.round(x), top, Math.max(1, 1.4 * S), hh);
+        }
+        g.fillStyle = '#6b5a44';
+        g.fillRect(L0, top, L1 - L0, 3 * S); g.fillRect(L0, top + hh - 3 * S, L1 - L0, 3 * S);
+        for (let x = L0 + 8; x < L1; x += Math.max(14, 34 * S)) {
+          g.fillStyle = '#5a4630';
+          g.fillRect(Math.round(x), top - 5 * S, Math.max(1.5, 2.4 * S), 6 * S);
+          g.fillStyle = '#7d6a50';
+          g.fillRect(Math.round(x), top - 5 * S, Math.max(1, 1.2 * S), 3 * S);
+        }
+      });
+    }
+
     // 나무·바위·풀떨기 (길과 성채 근처 제외, 바깥은 숲)
+    const onLand = (wx, wy) => {
+      if (bf !== 'bridges') return true;
+      const ex = (wx - 500) / 372, ey = (wy - 500) / 372;
+      if (ex * ex + ey * ey <= 1) return true;
+      return Math.abs(wy - 500) < 56;
+    };
     const keepOut = (x, y) => {
       const wx = (x - OX) / S, wy = (y - OY) / S;
+      if (!onLand(wx, wy)) return true;
       if (Math.hypot(wx - 500, wy - 500) < 185) return true;
       for (let i = 0; i < lanes.length; i++) {
         const a = D.LANE[lanes[i]].a;
@@ -3771,6 +3803,7 @@ const UI = (function () {
       if (S.screen === 'clear') refreshClear();
       if (S.screen === 'codex') refreshCodex();
       if (S.screen === 'settings') { syncToggles(); $('setInfo').textContent = '킹스 가드 v' + D.VERSION + ' · 저장은 이 기기에만 남습니다'; }
+      layout();
     }
     refreshHud();
     if (S.screen === 'day') {

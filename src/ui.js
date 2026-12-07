@@ -238,6 +238,7 @@ const UI = (function () {
       if (S.screen === 'clear') refreshClear();
       if (S.screen === 'codex') refreshCodex();
       if (S.screen === 'settings') { syncToggles(); $('setInfo').textContent = '킹스 가드 v' + D.VERSION + ' · 저장은 이 기기에만 남습니다'; }
+      layout();
     }
     refreshHud();
     if (S.screen === 'day') {
