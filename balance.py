@@ -10,7 +10,7 @@ BUILD_JS = """
 (() => {
   const S = G.S;
   const pri = ['tower','mill','barracks','wall','tower','wall','barracks','tower'];
-  const order = ['n0','e0','s0','w0','n1','e1','s1','w1'];
+  const order = S.slots.map(s => s.id);
   let acted = 0;
   // 건설 먼저 (빈 자리부터)
   for (const id of order) {
