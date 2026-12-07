@@ -9,6 +9,7 @@
   var STEP = 1 / 60;
 
   function boot() {
+    SP.load();
     G.loadMeta();
     if (window.UI) UI.init();
     G.S.screen = 'title';

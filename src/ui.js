@@ -43,14 +43,22 @@ const UI = (function () {
   function layout() {
     if (!canvas || !stage) return;
     const r = stage.getBoundingClientRect();
-    const pad = r.width > r.height && r.height < 520 ? 8 : 14;
-    let w = Math.max(120, r.width - pad), h = Math.max(120, r.height - pad);
-    const size = Math.floor(Math.min(w, h));
-    if (size === lastSize) return;
-    lastSize = size;
-    R.fit(canvas, size, size);
+    const pad = r.width > r.height && r.height < 520 ? 6 : 8;
+    const w = Math.max(120, r.width - pad * 2), h = Math.max(120, r.height - pad * 2);
+    let cw2, ch2;
+    if (h > w * 1.12) {
+      // 세로 화면: 모서리 여백 없이 가용 높이를 그대로 쓰는 세로 아레나
+      cw2 = Math.round(w); ch2 = Math.round(h);
+    } else {
+      const s = Math.floor(Math.min(w, h));
+      cw2 = s; ch2 = s;
+    }
+    const key = cw2 + 'x' + ch2;
+    if (key === lastSize) return;
+    lastSize = key;
+    R.fit(canvas, cw2, ch2);
   }
-  let lastSize = 0;
+  let lastSize = '';
 
   /* ---------------- 이벤트 ---------------- */
   function bind() {
@@ -431,7 +439,7 @@ const UI = (function () {
     dots.innerHTML = html;
     $('stripLine').textContent = S.isNight
       ? S.night + '일차 밤 · 웨이브 ' + Math.min(S.waveIdx + 1, S.waveCount) + ' / ' + S.waveCount
-      : S.night + '일차 낮 · 성을 세우고 밤을 준비하세요';
+      : S.night + '일차 낮 · 밤을 준비하세요';
   }
 
   function tick(dt) {
@@ -581,15 +589,12 @@ const UI = (function () {
 
   function iconBox(kind) {
     const c = document.createElement('canvas');
-    c.width = 44; c.height = 44;
+    c.width = 48; c.height = 48;
     const g = c.getContext('2d');
-    g.clearRect(0, 0, 44, 44);
-    const p = 1.0;
-    g.save();
-    g.translate(22, 40);
-    try { SP.draw(g, kind, 0, 0, p, { tier: 2, branch: null, t: 0 }); } catch (e) { }
-    g.restore();
-    c.style.width = '34px'; c.style.height = '34px';
+    g.clearRect(0, 0, 48, 48);
+    g.imageSmoothingEnabled = false;
+    try { SP.icon(g, kind, 24, 45, 40, { tier: 2 }); } catch (e) { }
+    c.style.width = '40px'; c.style.height = '40px';
     return c;
   }
 
@@ -676,13 +681,11 @@ const UI = (function () {
 
   function spriteBox(name, big) {
     const c = document.createElement('canvas');
-    c.width = 44; c.height = 44;
+    c.width = 52; c.height = 52;
     const g = c.getContext('2d');
-    g.save(); g.translate(22, 43);
-    const p = 44 / (big ? 52 : 28);
-    try { SP.draw(g, name, 0, 0, p, {}); } catch (e) { }
-    g.restore();
-    c.style.width = '42px'; c.style.height = '42px';
+    g.imageSmoothingEnabled = false;
+    try { SP.icon(g, name, 26, 48, big ? 46 : 38, {}); } catch (e) { }
+    c.style.width = '46px'; c.style.height = '46px';
     return c;
   }
 

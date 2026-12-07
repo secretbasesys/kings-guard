@@ -5,9 +5,9 @@
 'use strict';
 
 const D = {
-  VERSION: '1.0.0',
+  VERSION: '1.1.0',
   W: 1000,
-  CASTLE: { x: 500, y: 500, r: 112 },
+  CASTLE: { x: 500, y: 500, r: 128 },
   LANE: {
     n: { a: -Math.PI / 2, name: '북쪽 길' },
     e: { a: 0, name: '동쪽 길' },
@@ -135,19 +135,22 @@ const D = {
   BATTLEFIELDS: [
     {
       id: 'plains', name: '에메랄드 평원', en: 'Emerald Plains', art: 'bf1', accent: '#63e08c',
-      nights: 5, lanes: ['n', 'e', 's', 'w'], slotRs: [200, 310], slotsPerLane: 2,
+      nights: 5, lanes: ['n', 'e', 's', 'w'],
+      slots: [[500, 200], [800, 500], [500, 800], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]],
       boss: 'boss_goblin', desc: '따뜻한 초원 위, 첫 성채. 네 길목에서 고블린이 몰려옵니다.',
       mod: '표준 전장 · 8개 건설 자리'
     },
     {
       id: 'bridges', name: '쌍둥이 다리', en: 'Twin Bridges', art: 'bf2', accent: '#7fd2ff',
-      nights: 6, lanes: ['e', 'w'], slotRs: [200, 292, 384],
+      nights: 6, lanes: ['e', 'w'],
+      slots: [[800, 500], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]],
       boss: 'boss_troll', desc: '성채는 강 위의 섬. 동·서 두 다리로만 적이 들어옵니다.',
       mod: '다리 두 곳 · 6개 건설 자리 · 물량 집중'
     },
     {
       id: 'fortress', name: '붉은 요새', en: 'Crimson Keep', art: 'bf3', accent: '#ff7a5c',
-      nights: 7, lanes: ['n', 'e', 's', 'w'], slotRs: [200, 310], slotsPerLane: 2,
+      nights: 7, lanes: ['n', 'e', 's', 'w'],
+      slots: [[500, 200], [800, 500], [500, 800], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]],
       boss: 'boss_knight', desc: '용암 균열 위의 검은 성. 흑기사 군주가 마지막 밤에 옵니다.',
       mod: '4방 길목 · 8개 건설 자리 · 정예 혼성'
     }
@@ -281,6 +284,16 @@ D.upgradeCost = function (b) {
 
 D.heroSpeed = 224;
 D.skill = { cd: 6.5, dmg: 28, radius: 150, kb: 250, invuln: 0.38 };
+
+/* 길별 스폰 거리: 화면 밖에서 걸어 들어오게 */
+D.laneSpawn = function (lane, halfW, halfH) {
+  const ext = (lane === 'n' || lane === 's') ? (halfH || 450) : (halfW || 450);
+  return Math.max(540, Math.min(820, ext + 70));
+};
+/* 긴 길은 속도를 보정해 도착 시간을 비슷하게 */
+D.laneSpeedMul = function (R) {
+  return Math.max(0.9, Math.min(1.45, R / 560));
+};
 
 /* 웨이브 총량(밤별 강화) */
 D.scaleFor = function (bfId, night) {

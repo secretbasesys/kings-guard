@@ -5,7 +5,7 @@
 'use strict';
 
 const G = (function () {
-  const SAVE_RUN = 'kg_run_v1', SAVE_META = 'kg_meta_v1';
+  const SAVE_RUN = 'kg_run_v2', SAVE_META = 'kg_meta_v1';
 
   const S = {
     screen: 'title',
@@ -124,19 +124,18 @@ const G = (function () {
   function buildSlots() {
     S.slots = [];
     const bf = bfDef();
-    (bf.lanes || ['n', 'e', 's', 'w']).forEach(ln => {
-      const rs = bf.slotRs || [232, 312];
-      const offs = rs.length === 3 ? [-52, 0, 52] : [-52, 52];
-      rs.forEach((r, j) => {
+    const lanes = bf.lanes || ['n', 'e', 's', 'w'];
+    (bf.slots || []).forEach((pt, i) => {
+      let best = lanes[0], bd = 1e9;
+      const ang = Math.atan2(pt[1] - D.CASTLE.y, pt[0] - D.CASTLE.x);
+      lanes.forEach(ln => {
         const a = D.LANE[ln].a;
-        const pa = a + Math.PI / 2;
-        const off = offs[j] || 0;
-        S.slots.push({
-          id: ln + j, lane: ln, r: r, off: off,
-          x: D.CASTLE.x + Math.cos(a) * r + Math.cos(pa) * off,
-          y: D.CASTLE.y + Math.sin(a) * r + Math.sin(pa) * off,
-          b: null, glow: Math.random() * 6
-        });
+        let d = Math.abs(((ang - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (d < bd) { bd = d; best = ln; }
+      });
+      S.slots.push({
+        id: best + i, lane: best, x: pt[0], y: pt[1],
+        b: null, glow: Math.random() * 6
       });
     });
   }
@@ -305,13 +304,18 @@ const G = (function () {
     const def = D.ENEMY[type];
     if (!def) return null;
     const a = D.LANE[lane].a;
-    const R = 590;
+    const v = (typeof R !== 'undefined' && R.view) ? R.view() : { halfW: 450, halfH: 450 };
+    const R0 = D.laneSpawn(lane, v.halfW, v.halfH);
+    const spdMul = D.laneSpeedMul(R0) * (def.boss ? 0.92 : 1);
     const hpMul = (S.endless ? 1 + (S.night - 1) * 0.13 : D.scaleFor(S.bf, S.night)) * (def.boss ? 1 : 1);
+    const pa = a + Math.PI / 2;
+    const jx = (Math.random() - 0.5) * 44, jy = (Math.random() - 0.5) * 44;
     const e = {
-      type: type, def: def, x: D.CASTLE.x + Math.cos(a) * R + rnd(-40, 40),
-      y: D.CASTLE.y + Math.sin(a) * R + rnd(-40, 40),
+      type: type, def: def,
+      x: D.CASTLE.x + Math.cos(a) * (R0 + jx) + Math.cos(pa) * jy,
+      y: D.CASTLE.y + Math.sin(a) * (R0 + jx) + Math.sin(pa) * jy,
       hp: def.hp * hpMul, maxhp: def.hp * hpMul,
-      spd: def.spd, dmg: def.dmg, cd: def.cd, atkCd: rnd(0.2, 0.8), r: def.r,
+      spd: def.spd, spdMul: spdMul, dmg: def.dmg, cd: def.cd, atkCd: rnd(0.2, 0.8), r: def.r,
       lane: lane, dir: Math.cos(a) > 0 ? -1 : 1, moving: true, phase: Math.random() * 6,
       flash: 0, slow: 0, burn: 0, burnT: 0, boss: !!def.boss, enraged: false,
       skillT: [3.2, 5.2, 8.4], state: 'walk', hold: false, ox: 0, oy: 0, healCd: 2
@@ -597,7 +601,7 @@ const G = (function () {
       return;
     }
     if (d > enemyAttackRange(e, tgt)) {
-      const sp = e.spd * slowMul * nightSlow * (e.enraged ? 1.4 : 1);
+      const sp = e.spd * (e.spdMul || 1) * slowMul * nightSlow * (e.enraged ? 1.4 : 1);
       e.x += (dx / d) * sp * dt;
       e.y += (dy / d) * sp * dt;
       e.moving = true;

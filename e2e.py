@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""킹스 가드 실입력 E2E: 4해상도에서 타이틀→전장→낮 건설→밤 실드래그/키 전투→아침→업그레이드→보스 클리어."""
+"""킹스 가드 v1.1 실입력 E2E: 4해상도.
+- 타이틀→전장→낮 건설(슬롯 8개 뚜렷이)→밤 실드래그/키 전투→아침→업그레이드→보스 클리어
+- 추가 검사: 아레나 세로 비율 / 슬롯·성채 비겹침 / 보스 HP바·업적 토스트 비겹침
+"""
 import json, os, sys, math
 from playwright.sync_api import sync_playwright
 
@@ -18,11 +21,14 @@ def box(pg):
     return pg.eval_on_selector("#game", "el=>{const r=el.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}}")
 
 
+def view(pg):
+    return pg.evaluate("R.view()")
+
+
 def world_to_screen(pg, wx, wy):
     b = box(pg)
-    M = 110.0
-    sc = b["w"] / (1000.0 + M * 2)
-    return b["x"] + (M + wx) * sc, b["y"] + (M + wy) * sc
+    v = view(pg)
+    return b["x"] + v["ox"] + wx * v["S"], b["y"] + v["oy"] + wy * v["S"]
 
 
 def tap_world(pg, wx, wy, hold=60):
@@ -36,7 +42,7 @@ def tap_world(pg, wx, wy, hold=60):
 
 def drag_toward(pg, tx, ty, ms=420):
     b = box(pg)
-    cx, cy = b["x"] + b["w"] / 2, b["y"] + b["h"] * 0.62
+    cx, cy = b["x"] + b["w"] / 2, b["y"] + b["h"] * 0.6
     pg.mouse.move(cx, cy)
     pg.mouse.down()
     steps = 6
@@ -61,6 +67,56 @@ def check_overflow(pg):
     return pg.evaluate("""()=>({sw:document.documentElement.scrollWidth, sh:document.documentElement.scrollHeight,
       iw:window.innerWidth, ih:window.innerHeight,
       appOverflow: (()=>{const a=document.getElementById('app');return [a.scrollWidth,a.clientWidth,a.scrollHeight,a.clientHeight]})()})""")
+
+
+def rect(pg, sel):
+    return pg.evaluate("""(s)=>{const el=document.querySelector(s);if(!el)return null;
+      const r=el.getBoundingClientRect();const cs=getComputedStyle(el);
+      if(cs.display==='none'||el.classList.contains('hidden'))return null;
+      return {x:r.x,y:r.y,w:r.width,h:r.height}}""", sel)
+
+
+def hit(a, b):
+    if not a or not b:
+        return False
+    return not (a["x"] + a["w"] <= b["x"] + 1 or b["x"] + b["w"] <= a["x"] + 1 or
+                a["y"] + a["h"] <= b["y"] + 1 or b["y"] + b["h"] <= a["y"] + 1)
+
+
+def slot_geometry(pg):
+    """슬롯 간·성채와의 화면상 겹침 계산 (건물 폭 기준)."""
+    return pg.evaluate("""()=>{
+      const v=R.view(), px=R.px;
+      const castle=SP.size('castle',px);
+      const out={slots:[],overlaps:[],castleTop:0};
+      const cw=castle.w, chh=castle.h;
+      const cX=v.ox+D.CASTLE.x*v.S, cY=v.oy+(D.CASTLE.y+34)*v.S;
+      out.castleTop=cY-chh;
+      const boxes=G.S.slots.map(s=>{
+        const spr=s.b? (s.b.branch||s.b.type) : 'tower1';
+        const sz=SP.size(spr,px)||{w:40,h:40};
+        const cx=v.ox+s.x*v.S, cy=v.oy+s.y*v.S;
+        return {id:s.id,type:s.b?s.b.type:'empty',x:cx-sz.w/2,y:cy-sz.h,w:sz.w,h:sz.h};
+      });
+      out.slots=boxes;
+      for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
+        const a=boxes[i],b=boxes[j];
+        const ox=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x);
+        const oy=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
+        if(ox>2&&oy>2) out.overlaps.push([a.id,b.id,Math.round(ox),Math.round(oy)]);
+      }
+      // 성채 사각형과 슬롯 겹침
+      const cb={x:cX-cw/2,y:cY-chh,w:cw,h:chh};
+      out.castleOverlaps=[];
+      boxes.forEach(b=>{
+        const ox=Math.min(b.x+b.w,cb.x+cb.w)-Math.max(b.x,cb.x);
+        const oy=Math.min(b.y+b.h,cb.y+cb.h)-Math.max(b.y,cb.y);
+        if(ox>2&&oy>2) out.castleOverlaps.push([b.id,Math.round(ox),Math.round(oy)]);
+      });
+      // 화면 안에 들어오는지
+      out.offscreen=boxes.filter(b=>b.x< -2||b.x+b.w>v.w+2||b.y< -60||b.y+b.h>v.h+2).map(b=>b.id);
+      return out;
+    }""")
 
 
 def play_viewport(browser, w, h, tag, touch=False):
@@ -88,32 +144,34 @@ def play_viewport(browser, w, h, tag, touch=False):
     res["steps"]["day"] = pg.evaluate("G.S.screen")
     st = state(pg)
     res["steps"]["slots"] = len(st["slots"])
+    b = box(pg)
+    res["steps"]["arena"] = {"w": round(b["w"]), "h": round(b["h"]), "ratio": round(b["h"] / b["w"], 2)}
     pg.screenshot(path=f"{SHOTS}/e2e_{tag}_04_day.png")
 
-    # 2) 낮: 슬롯 탭 → 풍차 / 궁수탑 / 성벽
-    s = st["slots"]
-    pick = {}
-    pick["mill"] = s[4]
-    pick["tower"] = s[0]
-    pick["wall"] = s[2]
+    # 2) 낮: 실제 탭으로 8칸 전부 건설 (종류 순환)
+    kinds = ["wall", "tower", "barracks", "mill", "tower", "mill", "barracks", "tower"]
     built = []
-    for kind, idx in (("mill", 0), ("tower", 1), ("wall", 2)):
-        slot = pick[kind]
+    for i, slot in enumerate(st["slots"]):
+        kind = kinds[i % len(kinds)]
         tap_world(pg, slot["x"], slot["y"])
         vis = pg.evaluate("!document.getElementById('sheetBuild').classList.contains('hidden')")
         if not vis:
-            built.append((kind, "no-sheet"))
+            built.append((slot["id"], "no-sheet"))
             continue
-        if idx == 0:
+        if i == 0:
             pg.screenshot(path=f"{SHOTS}/e2e_{tag}_05_buildsheet.png")
-        # 카드 순서: wall, tower, barracks, mill
         order = {"wall": 1, "tower": 2, "barracks": 3, "mill": 4}
         pg.click(f"#buildGrid .build-card:nth-child({order[kind]})")
-        pg.wait_for_timeout(280)
-        built.append((kind, pg.evaluate("!document.getElementById('sheetBuild').classList.contains('hidden')")))
+        pg.wait_for_timeout(180)
+        built.append((slot["id"], kind))
+        pg.evaluate("KG.debug.gold(600)")
     res["steps"]["built"] = built
     st = state(pg)
     res["steps"]["built_state"] = [(x["id"], x["type"]) for x in st["slots"] if x["type"]]
+    geo = slot_geometry(pg)
+    res["steps"]["slot_overlaps"] = geo["overlaps"]
+    res["steps"]["castle_overlaps"] = geo["castleOverlaps"]
+    res["steps"]["offscreen_slots"] = geo["offscreen"]
     pg.screenshot(path=f"{SHOTS}/e2e_{tag}_06_built.png")
 
     # 3) 밤 시작 → 실제 드래그 이동 + 스킬
@@ -121,9 +179,7 @@ def play_viewport(browser, w, h, tag, touch=False):
     pg.wait_for_timeout(2600)
     res["steps"]["night"] = state(pg)["isNight"]
     h0 = state(pg)["hero"]
-    # 실제 포인터 드래그로 이동
-    moved = 0
-    for i in range(14):
+    for i in range(16):
         e = nearest_enemy(pg)
         if not e:
             pg.wait_for_timeout(400)
@@ -132,17 +188,16 @@ def play_viewport(browser, w, h, tag, touch=False):
         drag_toward(pg, tx, ty, 380)
         if i % 2 == 0:
             pg.click("#btnSkill")
-        st = state(pg)
-        if st["kills"] >= 2:
+        if state(pg)["kills"] >= 2:
             break
     st = state(pg)
     res["steps"]["hero_moved"] = round(math.hypot(st["hero"]["x"] - h0["x"], st["hero"]["y"] - h0["y"]))
     res["steps"]["kills_after_real_input"] = st["kills"]
-    res["steps"]["skill_cd"] = st["hero"]["skillCd"]
+    res["steps"]["skill_cd"] = round(st["hero"]["skillCd"], 2)
     pg.screenshot(path=f"{SHOTS}/e2e_{tag}_07_night.png")
 
-    # 4) 아침 정산 (실제 UI 클릭으로 진행)
-    pg.evaluate("KG.debug.autoplay(240)")
+    # 4) 아침 정산
+    pg.evaluate("KG.debug.autoplay(300)")
     pg.wait_for_timeout(400)
     res["steps"]["dawn_screen"] = pg.evaluate("G.S.screen")
     if pg.evaluate("G.S.screen") == "dawn":
@@ -155,7 +210,7 @@ def play_viewport(browser, w, h, tag, touch=False):
         res["steps"]["day2"] = pg.evaluate("G.S.screen")
         res["steps"]["gold_after_dawn"] = state(pg)["gold"]
 
-        # 5) 업그레이드: 건물 탭 → 업그레이드
+        # 5) 업그레이드
         st = state(pg)
         bslot = next((x for x in st["slots"] if x["type"] == "tower"), None)
         if bslot:
@@ -169,39 +224,47 @@ def play_viewport(browser, w, h, tag, touch=False):
             res["steps"]["upgraded_tier"] = up["tier"] if up else None
             pg.screenshot(path=f"{SHOTS}/e2e_{tag}_10_upgrade.png")
 
-    # 6) 보스 밤 (plains 5일차) 클리어
-    pg.evaluate("KG.debug.jump('plains',5); KG.debug.gold(2500)")
-    pg.evaluate("""()=>{const ids=['n0','e0','s0','w0','n1','e1','s1','w1'];const t=['tower','tower','barracks','mill','wall','tower','barracks','wall'];
-      ids.forEach((id,i)=>KG.debug.build(id,t[i]));G.S.slots.forEach(s=>{if(s.b){while(G.upgrade(s.id)){} }});return 1}""")
+    # 6) 보스 밤 → 업적 토스트 + 보스 HP 바 동시 표시 검사
+    pg.evaluate("KG.debug.jump('plains',5); KG.debug.gold(3000)")
+    pg.evaluate("""()=>{const t=['wall','tower','barracks','mill','tower','mill','tower','barracks'];
+      G.S.slots.forEach((s,i)=>KG.debug.build(s.id,t[i%8]));
+      G.S.slots.forEach(s=>{if(s.b){while(G.upgrade(s.id)){}}});return 1}""")
     pg.click("#btnNight"); pg.wait_for_timeout(1200)
     boss = None
-    for i in range(20):
-        st = pg.evaluate("KG.debug.autoplay(5)")
+    for i in range(26):
+        st = pg.evaluate("KG.debug.autoplay(6)")
         if st.get("boss"):
             boss = st["boss"]; break
         if st["screen"] in ("defeat",):
             break
     res["steps"]["boss_spawned"] = boss
     if boss:
-        # 실제 입력으로 보스 타격
-        st = state(pg)
+        pg.evaluate("UI.toast('업적 달성 · 한 밤의 학살자');UI.bossBanner('고블린 족장')")
+        pg.wait_for_timeout(200)
+        bb = rect(pg, "#bossbar")
+        tt = rect(pg, "#toast")
+        res["steps"]["boss_bar"] = bb
+        res["steps"]["toast"] = tt
+        res["steps"]["boss_toast_overlap"] = hit(bb, tt)
         pg.screenshot(path=f"{SHOTS}/e2e_{tag}_11_boss.png")
         for i in range(6):
             e = nearest_enemy(pg)
-            if not e: break
+            if not e:
+                break
             tx, ty = world_to_screen(pg, e["x"], e["y"])
             drag_toward(pg, tx, ty, 300)
-            if i % 2 == 0: pg.click("#btnSkill")
-    st = pg.evaluate("KG.debug.autoplay(180)")
+            if i % 2 == 0:
+                pg.click("#btnSkill")
+    st = pg.evaluate("KG.debug.autoplay(240)")
     res["steps"]["boss_clear"] = st["screen"]
     res["steps"]["boss_castle"] = st["castle"]["hp"]
     if st["screen"] == "clear":
         pg.screenshot(path=f"{SHOTS}/e2e_{tag}_12_clear.png")
 
     # 7) 성능 · 오버플로 · 콘솔
-    pg.evaluate("KG.debug.jump('plains',4); KG.debug.gold(1500)")
-    pg.evaluate("""()=>{const ids=['n0','e0','s0','w0'];const t=['tower','tower','barracks','mill'];
-      ids.forEach((id,i)=>KG.debug.build(id,t[i]));return 1}""")
+    pg.evaluate("KG.debug.jump('plains',4); KG.debug.gold(2000)")
+    pg.evaluate("""()=>{const t=['tower','tower','barracks','mill','tower','mill','tower','barracks'];
+      G.S.slots.forEach((s,i)=>KG.debug.build(s.id,t[i%8]));return 1}""")
     pg.click("#btnNight")
     pg.wait_for_timeout(6000)
     fps = pg.evaluate("KG.debug.fps()")
@@ -228,7 +291,9 @@ def main():
             results.append(r)
         b.close()
     open("/workspace/work/kings-guard/e2e_report.json", "w").write(json.dumps(results, ensure_ascii=False, indent=1))
-    ok = all(not r["errors"] and r["steps"].get("boss_clear") == "clear" for r in results)
+    ok = all(not r["errors"] and r["steps"].get("boss_clear") == "clear"
+             and not r["steps"].get("slot_overlaps") and not r["steps"].get("castle_overlaps")
+             and r["steps"].get("boss_toast_overlap") is False for r in results)
     log("ALL CLEAR" if ok else "CHECK NEEDED")
 
 
