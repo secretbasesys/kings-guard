@@ -557,6 +557,12 @@ h1, h2, p { margin: 0; }
   .weapon-card .wc-art { height: 52px; }
 }
 
+/* 넓은 데스크톱: 아레나가 정사각으로 줄어 상단 스트립이 북쪽 건설 자리와 겹친다.
+   같은 정보가 HUD 칩(1일차·밤 · 웨이브)에 있으므로 스트립은 숨긴다. */
+@media (min-width: 901px) {
+  .topstrip { display: none; }
+}
+
 @media (orientation: landscape) and (max-height: 520px) {
   #app { flex-direction: row; padding-top: 0; }
   .hud {
