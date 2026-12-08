@@ -65,7 +65,7 @@ const D = {
       cost: [30, 45, 65],
       maxhp: [150, 280, 450],
       tierName: ['목책', '석벽', '철갑 성벽'],
-      line: ['길을 막는 방벽', '가시 8 반사', '가시 14 반사 · 적 이동 -20%'],
+      line: ['길을 막는 방벽', '가시 8 반사', '가시 14 반사'],
       thorns: [0, 8, 14],
       codex: '적의 길을 막는 방벽. 성벽을 뚫는 동안 영웅과 탑이 적을 정리할 시간을 벌어 줍니다.'
     },
@@ -75,7 +75,7 @@ const D = {
       maxhp: [95, 135, 180],
       tierName: ['목재 망루', '석재 궁수탑', '왕실 궁수탑'],
       dmg: [12, 16, 21], range: [330, 360, 395], cd: [0.92, 0.82, 0.72],
-      line: ['사거리 245 · 피해 12', '사거리 275 · 피해 16', '사거리 305 · 피해 21'],
+      line: ['사거리 330 · 피해 12', '사거리 360 · 피해 16', '사거리 395 · 피해 21'],
       codex: '가장 가까운 적에게 화살을 쏩니다. 3단계에서 화염탑 또는 저격탑으로 갈라집니다.'
     },
     barracks: {
@@ -101,7 +101,7 @@ const D = {
   /* 4단계(왕국 유산으로 해금): 건물별 최종 수치 */
   T4_COST: { wall: 95, tower: 135, barracks: 150, mill: 120 },
   T4: {
-    wall: { maxhp: 620, thorns: 20, line: '왕실 성벽 · 가시 20 · 적 이동 -25%' },
+    wall: { maxhp: 620, thorns: 20, line: '왕실 성벽 · HP 620 · 가시 20' },
     tower: { maxhp: 235, dmg: 28, range: 425, cd: 0.64, line: '왕실 포탑 · 피해 28 · 사거리 425' },
     barracks: { maxhp: 300, guardHp: 165, guardDmg: 24, line: '왕실 근위대 · 수비병 HP 165' },
     mill: { maxhp: 215, tax: 190, line: '왕실 대풍차 · 세금 +190' }
@@ -113,13 +113,13 @@ const D = {
       id: 'flame', of: 'tower', name: '화염탑', icon: 'flame',
       range: 360, dmg: 26, cd: 1.0, splash: 86, burn: 10,
       t4: { dmg: 35, splash: 100, burn: 13 },
-      line: '광역 폭발 · 불꽃 46 · 화상'
+      line: '광역 86 · 피해 26 · 화상'
     },
     sniper: {
       id: 'sniper', of: 'tower', name: '저격탑', icon: 'sniper',
       range: 520, dmg: 34, cd: 1.15, pierce: 2,
       t4: { dmg: 46, pierce: 3 },
-      line: '사거리 420 · 관통 2 · 피해 34'
+      line: '사거리 520 · 관통 2 · 피해 34'
     },
     heavy: {
       id: 'heavy', of: 'barracks', name: '중갑기사', icon: 'heavy',
