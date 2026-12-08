@@ -58,9 +58,13 @@ def sheet_open(pg, which):
 
 
 def close_all(pg):
-    pg.evaluate("()=>{document.querySelectorAll('.close-sheet').forEach(b=>{});}")
     pg.keyboard.press("Escape")
-    pg.wait_for_timeout(60)
+    pg.wait_for_timeout(50)
+    for _ in range(6):
+        if pg.evaluate("document.getElementById('shade').classList.contains('hidden')"):
+            break
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(50)
 
 
 def pad_geometry(pg):
@@ -118,6 +122,9 @@ def run_viewport(browser, w, h, tag, touch):
     for s in slots:
         rec = {"id": s["id"], "hits": 0, "n": 0, "moved": 0, "miss": []}
         for off in OFFSETS:
+            close_all(pg)
+            if not pg.evaluate("document.getElementById('shade').classList.contains('hidden')"):
+                close_all(pg)
             x, y = shot(pg, s["x"], s["y"], off)
             h0 = pg.evaluate("({x:G.S.hero.x,y:G.S.hero.y})")
             hold_tap(pg, x, y)
@@ -155,6 +162,7 @@ def run_viewport(browser, w, h, tag, touch):
     for s in slots[:2]:
         rec = {"id": s["id"], "hits": 0, "n": 0}
         for off in OFFSETS:
+            close_all(pg)
             x, y = shot(pg, s["x"], s["y"] - 12, off)
             hold_tap(pg, x, y)
             rec["n"] += 1
@@ -185,6 +193,42 @@ def run_viewport(browser, w, h, tag, touch):
             wob["moved"] += 1
         pg.wait_for_timeout(40)
     res["wobble"] = wob
+
+    # 성채 탭: 성채 업그레이드 시트가 열려야 한다
+    pg.evaluate("()=>{G.S.slots.forEach(s=>{s.b=null});return 1}")
+    cx, cy = shot(pg, 0, 0, (0, 0))
+    cs = pg.evaluate("({...D.CASTLE})")
+    hitC = 0
+    for off in OFFSETS:
+        close_all(pg)
+        x, y = shot(pg, cs["x"], cs["y"] - 26, off)
+        hold_tap(pg, x, y)
+        if sheet_open(pg, "sheetCastle"):
+            hitC += 1
+            close_all(pg)
+        pg.wait_for_timeout(30)
+    res["castle"] = {"hits": hitC, "n": len(OFFSETS), "rate": round(hitC / len(OFFSETS), 3)}
+
+    # 네 전장 전 슬롯 중심 탭
+    res["fields"] = []
+    for bf in ["plains", "bridges", "fortress", "frost"]:
+        pg.evaluate("(bf)=>{KG.debug.newRun(bf,'sword');KG.debug.gold(5000);}", bf)
+        pg.wait_for_timeout(160)
+        fl = pg.evaluate("G.S.slots.map(s=>({id:s.id,x:s.x,y:s.y}))")
+        hit = 0
+        miss = []
+        for s in fl:
+            close_all(pg)
+            x, y = shot(pg, s["x"], s["y"], (0, 0))
+            hold_tap(pg, x, y)
+            if sheet_open(pg, "sheetBuild"):
+                hit += 1
+                close_all(pg)
+            else:
+                miss.append(s["id"])
+            pg.wait_for_timeout(30)
+        res["fields"].append({"bf": bf, "n": len(fl), "hits": hit, "miss": miss})
+        log("   field", bf, hit, "/", len(fl), miss[:3])
 
     # 길게 눌린 탭(600ms, 안 움직임): 시트가 열려야 한다
     x, y = shot(pg, slots[0]["x"], slots[0]["y"], (0, 0))
@@ -235,8 +279,8 @@ def run_viewport(browser, w, h, tag, touch):
 
     # 패드·건물이 서로 겹치지 않는지 (전부 빈 상태 / 번갈아 지은 상태)
     res["padGeo"] = pad_geometry(pg)
-    pg.evaluate("""()=>{const t=['wall','tower','barracks','mill','wall','tower','wall','mill'];
-      G.S.slots.forEach((s,i)=>{s.b=null;KG.debug.build(s.id,t[i%8])});return 1}""")
+    pg.evaluate("""()=>{const t=['tower','arcane','mortar','wall','barracks','mill','forge'];
+      G.S.slots.forEach((s,i)=>{s.b=null;KG.debug.build(s.id,t[i%t.length])});return 1}""")
     pg.wait_for_timeout(80)
     res["padGeoMixed"] = pad_geometry(pg)
     ctx.close()
@@ -245,8 +289,13 @@ def run_viewport(browser, w, h, tag, touch):
 
 def main():
     out = []
-    for w, h, tag, touch in [(320, 568, "320x568", True), (360, 640, "360x640", True),
-                             (390, 844, "390x844", True), (1280, 800, "1280x800", False)]:
+    VPS = [(320, 568, "320x568", True), (360, 640, "360x640", True),
+           (390, 844, "390x844", True), (1280, 800, "1280x800", False),
+           (844, 390, "844x390", True)]
+    only = os.environ.get("VPSET", "")
+    if only:
+        VPS = [v for v in VPS if v[2] in only.split(",")]
+    for w, h, tag, touch in VPS:
         log("=====", tag)
         with sync_playwright() as p:
             b = p.chromium.launch(executable_path=CHROME,
@@ -265,7 +314,9 @@ def main():
         out.append(r)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, "w").write(json.dumps(out, ensure_ascii=False, indent=1))
-    ok = all(r["rate"] == 1.0 and r["movedTaps"] == 0 and r["wobble"]["hits"] == r["wobble"]["n"]
+    ok = all(r["rate"] == 1.0 and r["movedTaps"] == 0 and r["castle"]["rate"] == 1.0
+             and all(f["hits"] == f["n"] for f in r["fields"])
+             and r["wobble"]["hits"] == r["wobble"]["n"]
              and r["wobble"]["moved"] == 0 and r["longPress"] and r["drag"]["sheet"] is False
              and r["drag"]["heroMoved"] > 5
              and r["close"]["open"] and r["close"]["shadeClosed"] and r["close"]["btnClosed"]

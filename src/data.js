@@ -5,9 +5,12 @@
 'use strict';
 
 const D = {
-  VERSION: '1.4.0',
+  VERSION: '1.5.0',
   W: 1000,
+  /* 현재 전장의 성채 자리 — D.setField() 가 전장 정의로 채운다. */
   CASTLE: { x: 500, y: 500, r: 128 },
+  /* 화면이 바라보는 세계 중심 — 전장마다 다르다(성채가 남쪽·서쪽에 있을 때) */
+  VIEW: { x: 500, y: 500 }, 
   LANE: {
     n: { a: -Math.PI / 2, name: '북쪽 길' },
     e: { a: 0, name: '동쪽 길' },
@@ -81,52 +84,94 @@ const D = {
   ],
 
   /* ---------------- 건물 ---------------- */
+  /* ---------------- 건물 (기본 7종) ----------------
+     role: 방벽 / 사격 / 마법 / 포격 / 병력 / 경제 / 지원
+     3단계에서 두 갈래(분기)로 갈라지고, 유산 b_t4 로 4단계가 열린다. */
   BUILD: {
     wall: {
-      id: 'wall', name: '성벽', icon: 'wall', block: true, radius: 58,
+      id: 'wall', name: '성벽', icon: 'wall', block: true, radius: 58, role: '방벽',
       cost: [30, 45, 65],
       maxhp: [150, 280, 450],
       tierName: ['목책', '석벽', '철갑 성벽'],
-      line: ['길을 막는 방벽', '가시 8 반사', '가시 14 반사'],
+      line: ['길을 막는 방벽 · 가시 0', 'HP 280 · 가시 8 반사', 'HP 450 · 가시 14 반사'],
+      short: '길 차단',
       thorns: [0, 8, 14],
-      codex: '적의 길을 막는 방벽. 성벽을 뚫는 동안 영웅과 탑이 적을 정리할 시간을 벌어 줍니다.'
+      codex: '적의 길을 막는 방벽. 성벽을 뚫는 동안 영웅과 탑이 적을 정리할 시간을 벌어 줍니다. 3단계에서 가시 성벽 또는 성광 방벽으로 갈라집니다.'
     },
     tower: {
-      id: 'tower', name: '궁수탑', icon: 'tower', radius: 46,
+      id: 'tower', name: '궁수탑', icon: 'tower', radius: 46, role: '사격',
       cost: [45, 65, 95],
       maxhp: [95, 135, 180],
       tierName: ['목재 망루', '석재 궁수탑', '왕실 궁수탑'],
       dmg: [12, 16, 21], range: [330, 360, 395], cd: [0.92, 0.82, 0.72],
-      line: ['사거리 330 · 피해 12', '사거리 360 · 피해 16', '사거리 395 · 피해 21'],
-      codex: '가장 가까운 적에게 화살을 쏩니다. 3단계에서 화염탑 또는 저격탑으로 갈라집니다.'
+      line: ['피해 12 · 사거리 330', '피해 16 · 사거리 360', '피해 21 · 사거리 395'],
+      short: '빠른 단일 사격',
+      codex: '가장 가까운 적에게 화살을 쏩니다. 빠르고 사거리가 길어 어디에나 어울립니다. 3단계에서 화염탑 또는 저격탑으로 갈라집니다.'
+    },
+    arcane: {
+      id: 'arcane', name: '마법탑', icon: 'arcane', radius: 44, role: '마법',
+      cost: [55, 80, 115],
+      maxhp: [90, 125, 165],
+      tierName: ['수정탑', '마법탑', '대마법탑'],
+      dmg: [13, 18, 24], range: [300, 330, 360], cd: [1.30, 1.18, 1.06],
+      slow: [0.30, 0.35, 0.40], slowT: [1.4, 1.6, 1.8],
+      line: ['피해 13 · 둔화 30%', '피해 18 · 둔화 35%', '피해 24 · 둔화 40%'],
+      short: '둔화 마법탄',
+      codex: '방어와 저항을 무시하는 마법탄을 쏘아 적의 발을 묶습니다. 느리지만 한 발이 오래 남습니다. 3단계에서 빙결탑 또는 번개탑으로 갈라집니다.'
+    },
+    mortar: {
+      id: 'mortar', name: '박격포탑', icon: 'mortar', radius: 46, role: '포격',
+      cost: [60, 85, 120],
+      maxhp: [105, 145, 190],
+      tierName: ['돌팔매 포대', '박격포탑', '왕실 박격포'],
+      dmg: [22, 29, 38], range: [300, 325, 350], cd: [2.05, 1.90, 1.75],
+      splash: [72, 82, 92], kb: [40, 50, 60],
+      line: ['피해 22 · 광역 72', '피해 29 · 광역 82', '피해 38 · 광역 92'],
+      short: '광역 포격',
+      codex: '느리게 포탄을 쏘아 떨어뜨려 넓게 터뜨리고 적을 밀어냅니다. 뭉친 적에게 강합니다. 3단계에서 대지 박격포 또는 산탄포로 갈라집니다.'
     },
     barracks: {
-      id: 'barracks', name: '병영', icon: 'barracks', radius: 48,
+      id: 'barracks', name: '병영', icon: 'barracks', radius: 48, role: '병력',
       cost: [50, 75, 110],
       maxhp: [120, 170, 230],
       tierName: ['천막 병영', '석재 병영', '왕실 병영'],
       guards: [1, 1, 2], guardHp: [70, 95, 120], guardDmg: [9, 13, 17],
       line: ['수비병 1명', '수비병 1명 · 강화', '수비병 2명'],
-      codex: '수비병이 병영 곁을 지키며 적과 맞붙습니다. 3단계에서 중갑기사 또는 창병으로 갈라집니다.'
+      short: '수비병',
+      codex: '수비병이 병영 곁을 지키며 적과 맞붙습니다. 병영 시트에서 집결 지점을 전진·수비·후퇴로 바꿀 수 있습니다. 3단계에서 중갑기사 또는 창병으로 갈라집니다.'
     },
     mill: {
-      id: 'mill', name: '황금 풍차', icon: 'mill', radius: 52,
+      id: 'mill', name: '황금 풍차', icon: 'mill', radius: 52, role: '경제',
       cost: [40, 60, 85],
       maxhp: [85, 120, 165],
       tierName: ['작은 풍차', '황금 풍차', '왕실 대풍차'],
       tax: [45, 80, 130],
       line: ['아침 +45 금화', '아침 +80 금화', '아침 +130 금화'],
-      codex: '매일 아침 금화를 가져옵니다. 파괴되면 그날 세금을 받지 못합니다.'
+      short: '아침 금화',
+      codex: '매일 아침 금화를 가져옵니다. 파괴되면 그날 세금을 받지 못합니다. 3단계에서 왕실 대풍차 또는 군수 풍차로 갈라집니다.'
+    },
+    forge: {
+      id: 'forge', name: '대장간', icon: 'forge', radius: 46, role: '지원',
+      cost: [55, 80, 110],
+      maxhp: [110, 150, 195],
+      tierName: ['모루 막사', '대장간', '왕실 대장간'],
+      auraDmg: [0.06, 0.10, 0.14], auraHaste: [0.04, 0.07, 0.10], auraR: [240, 240, 240],
+      line: ['주변 탑·병영 피해 +6%', '주변 피해 +10% · 공속 +7%', '주변 피해 +14% · 공속 +10%'],
+      short: '주변 강화',
+      codex: '곁의 탑·병영·영웅을 벼려 피해와 공격 속도를 올립니다. 3단계에서 전쟁 대장간 또는 치유의 성소로 갈라집니다.'
     }
   },
 
   /* 4단계(왕국 유산으로 해금): 건물별 최종 수치 */
-  T4_COST: { wall: 95, tower: 135, barracks: 150, mill: 120 },
+  T4_COST: { wall: 95, tower: 135, arcane: 155, mortar: 165, barracks: 150, mill: 120, forge: 145 },
   T4: {
     wall: { maxhp: 620, thorns: 20, line: '왕실 성벽 · HP 620 · 가시 20' },
     tower: { maxhp: 235, dmg: 28, range: 425, cd: 0.64, line: '왕실 포탑 · 피해 28 · 사거리 425' },
+    arcane: { maxhp: 215, dmg: 33, range: 390, cd: 0.94, slow: 0.45, slowT: 2.0, line: '왕실 마법탑 · 피해 33 · 둔화 45%' },
+    mortar: { maxhp: 250, dmg: 52, range: 380, cd: 1.55, splash: 108, kb: 70, line: '왕실 박격포 · 피해 52 · 광역 108' },
     barracks: { maxhp: 300, guardHp: 165, guardDmg: 24, line: '왕실 근위대 · 수비병 HP 165' },
-    mill: { maxhp: 215, tax: 190, line: '왕실 대풍차 · 세금 +190' }
+    mill: { maxhp: 215, tax: 190, line: '왕실 대풍차 · 세금 +190' },
+    forge: { maxhp: 250, auraDmg: 0.20, auraHaste: 0.14, auraR: 260, line: '왕실 대장간 · 주변 피해 +20%' }
   },
 
   /* 3단계 분기 */
@@ -182,6 +227,51 @@ const D = {
       t4: { tax: 150, auraHaste: 0.22 },
       line: '세금 +120 · 곁의 건물 공속 +15%',
       codex: '수레와 곡식 자루가 쌓인 군수 풍차. 곁의 탑과 병영에 보급이 닿아 공격이 빨라집니다.'
+    },
+    /* 마법탑 갈래 */
+    ice: {
+      id: 'ice', of: 'arcane', name: '빙결탑', icon: 'ice',
+      range: 355, dmg: 28, cd: 1.25, splash: 92, slow: 0.55, slowT: 2.2, freeze: 0.45,
+      t4: { dmg: 38, splash: 108, freeze: 0.6 },
+      line: '광역 92 · 둔화 55% · 빙결',
+      codex: '푸른 얼음 수정을 쏘아 넓게 얼립니다. 맞은 무리는 크게 느려지고 잠깐 얼어붙습니다.'
+    },
+    bolt: {
+      id: 'bolt', of: 'arcane', name: '번개탑', icon: 'bolt',
+      range: 340, dmg: 26, cd: 1.10, chain: 4, chainR: 150, chainMul: 0.78,
+      t4: { dmg: 35, chain: 5 },
+      line: '연쇄 4 · 피해 26',
+      codex: '번개를 내리쳐 최대 네 적에게 연쇄로 튑니다. 줄지어 오는 적을 한 번에 태웁니다.'
+    },
+    /* 박격포탑 갈래 */
+    quake: {
+      id: 'quake', of: 'mortar', name: '대지 박격포', icon: 'quake',
+      range: 345, dmg: 46, cd: 2.20, splash: 132, kb: 70, stun: 0.55,
+      t4: { dmg: 60, splash: 152, stun: 0.7 },
+      line: '광역 132 · 기절 0.55초',
+      codex: '땅을 뒤집는 충격파를 쏩니다. 넓게 터지며 맞은 적이 잠깐 기절합니다.'
+    },
+    canister: {
+      id: 'canister', of: 'mortar', name: '산탄포', icon: 'canister',
+      range: 265, dmg: 19, cd: 1.40, splash: 54, kb: 130, pellets: 3,
+      t4: { dmg: 25, pellets: 4 },
+      line: '3갈래 산탄 · 강한 넉백',
+      codex: '가까이 온 적에게 세 갈래 산탄을 퍼붓습니다. 사거리는 짧지만 한 번에 큰 피해와 강한 넉백을 줍니다.'
+    },
+    /* 대장간 갈래 */
+    warforge: {
+      id: 'warforge', of: 'forge', name: '전쟁 대장간', icon: 'warforge',
+      auraDmg: 0.25, auraHaste: 0.10, auraR: 250, heroDmg: 0.15, guardBoost: 0.25,
+      t4: { auraDmg: 0.33, heroDmg: 0.22, guardBoost: 0.33 },
+      line: '주변 탑·병사 피해 +25% · 영웅 +15%',
+      codex: '밤낮으로 무기를 벼리는 전쟁 대장간. 곁의 탑과 병사가 더 세게, 영웅의 검도 더 무겁게 내리칩니다.'
+    },
+    sanctuary: {
+      id: 'sanctuary', of: 'forge', name: '치유의 성소', icon: 'sanctuary',
+      auraDmg: 0.06, auraHeal: 6, auraR: 250,
+      t4: { auraDmg: 0.10, auraHeal: 9 },
+      line: '주변 초당 HP +6 회복',
+      codex: '은빛 샘물이 도는 성소. 곁의 건물과 성벽, 수비병과 영웅이 조금씩 상처를 회복합니다.'
     }
   },
 
@@ -231,72 +321,120 @@ const D = {
     }
   },
 
-  /* ---------------- 전장 ---------------- */
-  /* slots: { x, y, k } — k 는 자리 성격(choke 길목 / high 고지대 / fertile 풍요) */
+  /* ---------------- 전장 ----------------
+     v1.5.0: 전장마다 성채 자리(castle) · 화면 중심(view) · 적 경로(paths)가 다르다.
+     paths: [{ id, name, pts: [[x,y], …] }] — 첫 점은 화면 밖, 마지막 점은 성문 앞.
+     slots: { x, y, k } — k 는 자리 성격(choke 길목 / high 고지대 / fertile 풍요) */
   BATTLEFIELDS: [
     {
       id: 'plains', name: '에메랄드 평원', en: 'Emerald Plains', art: 'bf1', accent: '#63e08c',
-      nights: 5, lanes: ['n', 'e', 's', 'w'],
-      slots: [
-        { x: 500, y: 150, k: 'choke' },   // 북쪽 길목 — 성채 지붕 위로 떨어뜨려 답답하지 않게
-        { x: 760, y: 305, k: 'high' },    // 북동 언덕 — 북·동 두 길을 함께 본다
-        { x: 815, y: 500, k: 'choke' },
-        { x: 760, y: 800, k: 'fertile' }, // 남동 들판
-        { x: 500, y: 795, k: 'choke' },
-        { x: 300, y: 760, k: 'high' },    // 남서 언덕 — 남·서 두 길
-        { x: 190, y: 500, k: 'choke' },
-        { x: 230, y: 300, k: 'fertile' }  // 북서 들판
+      nights: 5,
+      castle: { x: 500, y: 800, r: 126 },
+      view: { x: 500, y: 540 },
+      paths: [
+        { id: 'nw', name: '서북 길', pts: [[-120, 60], [330, 175], [420, 370], [500, 560], [500, 780]] },
+        { id: 'ne', name: '동북 길', pts: [[1120, 60], [670, 175], [580, 370], [500, 560], [500, 780]] }
       ],
-      boss: 'boss_goblin', desc: '따뜻한 초원 위, 첫 성채. 네 길목에서 고블린이 몰려옵니다.',
-      mod: '길목 4 · 고지대 2 · 풍요 2'
+      slots: [
+        { x: 330, y: 185, k: 'choke' },   // 서북 1선 길목
+        { x: 670, y: 185, k: 'choke' },   // 동북 1선 길목
+        { x: 500, y: 290, k: 'high' },    // 두 길이 마주보는 합류 고지
+        { x: 240, y: 455, k: 'high' },    // 합류 킬존 서언덕
+        { x: 760, y: 455, k: 'high' },    // 합류 킬존 동언덕
+        { x: 215, y: 660, k: 'choke' },   // 성문 서측 길목
+        { x: 785, y: 660, k: 'choke' },   // 성문 동측 길목
+        { x: 500, y: 420, k: 'choke' },   // 킬존→성문 마지막 목
+        { x: 200, y: 860, k: 'fertile' }, // 성 뒤 안전지대
+        { x: 800, y: 860, k: 'fertile' }
+      ],
+      boss: 'boss_goblin', desc: '성채는 남쪽 평원 끝. 북서·동북 두 길이 중앙 킬존에서 합쳐져 성문으로 내려옵니다.',
+      mod: '남쪽 성채 · 2갈래 합류 · 10칸'
     },
     {
       id: 'bridges', name: '쌍둥이 다리', en: 'Twin Bridges', art: 'bf2', accent: '#7fd2ff',
-      nights: 6, lanes: ['e', 'w'],
-      slots: [
-        { x: 168, y: 500, k: 'choke' },   // 서쪽 다리 어귀를 막는 성벽
-        { x: 245, y: 350, k: 'high' },    // 다리 어귀 좌우 언덕 포대
-        { x: 755, y: 350, k: 'high' },
-        { x: 832, y: 500, k: 'choke' },   // 동쪽 다리 어귀
-        { x: 245, y: 780, k: 'high' },    // 섬 안쪽 2선 포대
-        { x: 755, y: 780, k: 'high' },
-        { x: 500, y: 815, k: 'fertile' }  // 섬 남쪽 풍요 터
+      nights: 6,
+      castle: { x: 500, y: 500, r: 128 },
+      view: { x: 500, y: 500 },
+      paths: [
+        { id: 'w', name: '서쪽 다리', pts: [[-140, 500], [175, 500], [390, 505], [500, 512]] },
+        { id: 'e', name: '동쪽 다리', pts: [[1140, 500], [825, 500], [610, 505], [500, 512]] },
+        { id: 'n', name: '북쪽 여울', pts: [[520, -140], [520, 150], [505, 330], [500, 470]] }
       ],
-      boss: 'boss_troll', desc: '성채는 강 위의 섬. 동·서 두 다리로만 적이 들어옵니다.',
-      mod: '다리 2 · 길목 2 · 고지대 4 · 풍요 1'
+      slots: [
+        { x: 175, y: 300, k: 'choke' },   // 서쪽 다리 어귀
+        { x: 825, y: 300, k: 'choke' },   // 동쪽 다리 어귀
+        { x: 500, y: 140, k: 'choke' },   // 북쪽 여울 어귀
+        { x: 175, y: 540, k: 'high' },    // 서쪽 섬 언덕
+        { x: 825, y: 540, k: 'high' },    // 동쪽 섬 언덕
+        { x: 300, y: 760, k: 'high' },    // 섬 서남 포대
+        { x: 700, y: 760, k: 'high' },    // 섬 동남 포대
+        { x: 500, y: 650, k: 'choke' },   // 내성 앞
+        { x: 300, y: 150, k: 'high' },    // 북서 여울 언덕
+        { x: 175, y: 870, k: 'fertile' }, // 섬 남서 안전지대
+        { x: 825, y: 870, k: 'fertile' }
+      ],
+      boss: 'boss_troll', desc: '성채는 강 위의 섬. 동·서 다리와 북쪽 여울 세 길로 적이 들어옵니다.',
+      mod: '중앙 섬 성채 · 3경로 · 11칸'
     },
     {
       id: 'fortress', name: '붉은 요새', en: 'Crimson Keep', art: 'bf3', accent: '#ff7a5c',
-      nights: 7, lanes: ['n', 'e', 's', 'w'],
-      slots: [
-        { x: 500, y: 160, k: 'choke' },
-        { x: 760, y: 265, k: 'high' },    // 용암 균열 위 북동 포대
-        { x: 835, y: 500, k: 'choke' },   // 동쪽은 멀리, 서쪽은 가까이 — 비대칭 방어선
-        { x: 770, y: 830, k: 'fertile' },
-        { x: 500, y: 805, k: 'choke' },
-        { x: 260, y: 745, k: 'high' },
-        { x: 160, y: 500, k: 'choke' },
-        { x: 280, y: 170, k: 'high' }     // 북서 외곽 화력
+      nights: 7,
+      castle: { x: 205, y: 500, r: 118 },
+      view: { x: 440, y: 500 },
+      paths: [
+        { id: 's', name: '동쪽 산길', pts: [[900, -140], [862, 120], [640, 150], [618, 360], [832, 418], [820, 640], [600, 700], [420, 740], [300, 620], [240, 520]] },
+        { id: 'b', name: '남쪽 우회로', pts: [[1150, 900], [820, 880], [600, 830], [420, 800], [320, 690], [250, 560]] }
       ],
-      boss: 'boss_knight', desc: '용암 균열 위의 검은 성. 흑기사 군주가 마지막 밤에 옵니다.',
-      mod: '길목 4 · 고지대 3 · 풍요 1'
+      slots: [
+        { x: 150, y: 140, k: 'fertile' }, // 서북 후방 밀밭
+        { x: 360, y: 140, k: 'high' },    // 북쪽 능선
+        { x: 570, y: 140, k: 'high' },    // 산길 첫 고지
+        { x: 780, y: 140, k: 'choke' },   // 산길 첫 관문
+        { x: 780, y: 460, k: 'high' },    // 커브 안쪽 — 사거리가 두 번 닿는다
+        { x: 570, y: 460, k: 'high' },    // S자 가운데
+        { x: 570, y: 300, k: 'high' },    // S자 안쪽 북쪽 언덕
+        { x: 780, y: 750, k: 'choke' },   // 남쪽 우회로 관문
+        { x: 570, y: 750, k: 'choke' },
+        { x: 360, y: 750, k: 'choke' },   // 성 동쪽 길목
+        { x: 150, y: 850, k: 'fertile' }  // 서남 후방
+      ],
+      boss: 'boss_knight', desc: '성채는 서쪽 절벽. 동쪽 산길이 S자로 크게 꺾이며 남쪽 우회로와 함께 몰려옵니다.',
+      mod: '서쪽 성채 · S자 산길 · 11칸'
     },
     {
       id: 'frost', name: '서리 협곡', en: 'Frost Hollow', art: 'bf4', accent: '#a9e2ff',
-      nights: 7, lanes: ['n', 'e', 's', 'w'],
-      slots: [
-        { x: 500, y: 160, k: 'choke' },   // 협곡 북쪽 병목
-        { x: 755, y: 300, k: 'high' },    // 빙하 언덕 포대
-        { x: 835, y: 500, k: 'choke' },
-        { x: 740, y: 745, k: 'high' },
-        { x: 500, y: 790, k: 'choke' },
-        { x: 500, y: 660, k: 'choke' },   // 남쪽 이중 병목 — 성문 앞 마지막 벽
-        { x: 260, y: 745, k: 'high' },
-        { x: 235, y: 300, k: 'fertile' }
+      nights: 7,
+      castle: { x: 500, y: 520, r: 126 },
+      view: { x: 500, y: 500 },
+      paths: [
+        { id: 'n', name: '북쪽 협곡', pts: [[430, -140], [430, 110], [490, 300], [500, 500]] },
+        { id: 'e', name: '동쪽 협곡', pts: [[1140, 420], [860, 430], [770, 620], [620, 660], [520, 580]] },
+        { id: 's', name: '남쪽 얼음길', pts: [[500, 1140], [520, 900], [480, 760], [470, 640], [500, 570]] }
       ],
-      boss: 'boss_frost', desc: '눈보라가 물아치는 마지막 협곡. 세 전장을 지킨 자만 들어올 수 있고, 서리 거인이 기다립니다.',
-      mod: '길목 4 · 고지대 3 · 풍요 1 · 시작 금화 +40', req: 'all3'
+      slots: [
+        { x: 500, y: 140, k: 'choke' },   // 북쪽 병목
+        { x: 300, y: 150, k: 'high' },    // 호숫가 고지
+        { x: 700, y: 150, k: 'high' },
+        { x: 850, y: 330, k: 'choke' },   // 동쪽 협곡 입구
+        { x: 150, y: 400, k: 'high' },    // 얼어붙은 호숫가
+        { x: 850, y: 620, k: 'high' },
+        { x: 300, y: 720, k: 'choke' },   // 남문 이중 병목 (바깥)
+        { x: 700, y: 720, k: 'choke' },
+        { x: 500, y: 700, k: 'choke' },   // 남문 이중 병목 (안)
+        { x: 200, y: 860, k: 'fertile' },
+        { x: 800, y: 860, k: 'fertile' },
+        { x: 150, y: 620, k: 'choke' }
+      ],
+      boss: 'boss_frost', desc: '눈보라가 몰아치는 마지막 협곡. 북·동·남 세 길이 비대칭으로 파고들고, 남문은 두 번 막아야 합니다.',
+      mod: '3방향 비대칭 · 남문 이중 병목 · 12칸 · 시작 금화 +40', req: 'all3'
     }
+  ],
+
+  /* 성채 업그레이드 — 성채를 탭하면 열린다 */
+  CASTLE_LV: [
+    { lv: 1, name: '목책 성채', hp: 300, gold: 0, dmg: 8, range: 300, cd: 1.6 },
+    { lv: 2, name: '석성 성채', cost: 120, hp: 460, gold: 15, dmg: 15, range: 335, cd: 1.15 },
+    { lv: 3, name: '왕성 성채', cost: 240, hp: 680, gold: 30, dmg: 24, range: 385, cd: 0.95 }
   ],
 
   /* 옛 저장(kg_run_v2)의 자리 좌표 — 없어진 id 를 가장 가까운 새 자리로 옮길 때 쓴다 */
@@ -318,14 +456,14 @@ const D = {
     high: {
       id: 'high', name: '고지대 터', glyph: '활', color: '#7fc4ff',
       line: '탑 사거리 +15% · 피해 +10%', short: '사거리+15% 피해+10%',
-      hint: '길을 내려다보는 언덕 — 궁수탑이 두 길을 덮습니다',
-      types: { tower: 1 }
+      hint: '길을 내려다보는 언덕 — 궁수탑·마법탑·박격포탑이 두 길을 덮습니다',
+      types: { tower: 1, arcane: 1, mortar: 1 }
     },
     fertile: {
       id: 'fertile', name: '풍요의 터', glyph: '이삭', color: '#f3c95c',
-      line: '풍차 아침 세금 +25%', short: '세금+25%',
-      hint: '기름진 들판 — 황금 풍차가 더 많은 세금을 냅니다',
-      types: { mill: 1 }
+      line: '풍차 세금 +25% · 대장간 범위 +25%', short: '세금+25% 대장간+25%',
+      hint: '기름진 들판 — 황금 풍차와 대장간이 더 크게 일합니다',
+      types: { mill: 1, forge: 1 }
     }
   },
 
@@ -472,7 +610,19 @@ const D = {
     { id: 'branch_royal', name: '왕관의 풍차', desc: '왕실 대풍차를 완성한다' },
     { id: 'branch_supply', name: '보급의 바람', desc: '군수 풍차를 완성한다' },
     { id: 'slot_bonus', name: '터를 살려서', desc: '자리 성격에 맞는 건물을 세운다' },
-    { id: 'all_kinds', name: '세 가지 터', desc: '길목·고지대·풍요의 터에 각각 맞는 건물을 세운다' }
+    { id: 'all_kinds', name: '세 가지 터', desc: '길목·고지대·풍요의 터에 각각 맞는 건물을 세운다' },
+    { id: 'first_arcane', name: '마법의 시작', desc: '마법탑을 세운다' },
+    { id: 'first_mortar', name: '포성이 울린다', desc: '박격포탑을 세운다' },
+    { id: 'first_forge', name: '벼리는 불', desc: '대장간을 세운다' },
+    { id: 'seven_kinds', name: '일곱 가지', desc: '일곱 종류의 건물을 모두 세운다' },
+    { id: 'branch_ice', name: '빙결의 탑', desc: '빙결탑을 완성한다' },
+    { id: 'branch_bolt', name: '천둥의 탑', desc: '번개탑을 완성한다' },
+    { id: 'branch_quake', name: '대지를 뒤집다', desc: '대지 박격포를 완성한다' },
+    { id: 'branch_canister', name: '산탄 세례', desc: '산탄포를 완성한다' },
+    { id: 'branch_warforge', name: '전쟁의 대장간', desc: '전쟁 대장간을 완성한다' },
+    { id: 'branch_sanctuary', name: '치유의 샘', desc: '치유의 성소를 완성한다' },
+    { id: 'castle2', name: '돌로 쌓은 성', desc: '성채를 2단계로 올린다' },
+    { id: 'castle3', name: '왕성', desc: '성채를 3단계로 올린다' }
   ],
 
   /* ---------------- 도감 ---------------- */
@@ -483,7 +633,8 @@ const D = {
     night: '준비가 끝났으면 밤을 시작하세요',
     move: '화면을 눌러 끌면 기사가 움직입니다',
     skill: '회전 일격으로 적을 밀어내세요',
-    dawn: '아침이 밝았습니다 — 건물이 다시 일어섭니다'
+    dawn: '아침이 밝았습니다 — 건물이 다시 일어섭니다',
+    castle: '성채를 눌러 성을 더 높이 올릴 수 있습니다'
   }
 };
 
@@ -493,6 +644,50 @@ D.bf = function (id) {
   return D.BATTLEFIELDS[0];
 };
 
+/* 전장을 바꿀 때 성채 자리와 화면 중심을 맞춘다.
+   D.CASTLE 은 렌더러·시뮬레이션이 참조하는 살아 있는 객체다. */
+D.setField = function (id) {
+  var bf = D.bf(id === 'endless' ? 'plains' : id);
+  var c = bf.castle || { x: 500, y: 500, r: 128 };
+  D.CASTLE.x = c.x; D.CASTLE.y = c.y; D.CASTLE.r = c.r || 128;
+  var v = bf.view || { x: 500, y: 500 };
+  D.VIEW.x = v.x; D.VIEW.y = v.y;
+  return bf;
+};
+
+/* 전장의 적 경로. 옛 정의(lanes)만 있으면 사방 직선으로 대체한다. */
+D.pathsOf = function (bf) {
+  if (!bf) bf = D.BATTLEFIELDS[0];
+  if (bf.paths && bf.paths.length) return bf.paths;
+  var ls = bf.lanes || ['n', 'e', 's', 'w'];
+  return ls.map(function (ln) {
+    var a = D.LANE[ln].a;
+    return { id: ln, name: D.LANE[ln].name, pts: [[500 + Math.cos(a) * 620, 500 + Math.sin(a) * 620], [500, 500]] };
+  });
+};
+
+/* 경로 길이 — 웨이포인트 별 누적 거리 */
+D.pathLen = function (pts) {
+  var d = 0;
+  for (var i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  return d;
+};
+
+/* 경로 위 한 지점 — t 0..1 */
+D.pathAt = function (pts, t) {
+  var total = D.pathLen(pts), want = total * Math.max(0, Math.min(1, t)), acc = 0;
+  for (var i = 1; i < pts.length; i++) {
+    var seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (acc + seg >= want) {
+      var k = seg > 0 ? (want - acc) / seg : 0;
+      return { x: pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, y: pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k, a: Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]) };
+    }
+    acc += seg;
+  }
+  var n = pts.length - 1;
+  return { x: pts[n][0], y: pts[n][1], a: 0 };
+};
+
 /* 자리 성격 헬퍼 */
 D.slotKind = function (k) { return D.SLOT_KIND[k] || D.SLOT_KIND.choke; };
 /* 이 자리에 이 건물을 지으면 보너스가 붙는가 */
@@ -500,6 +695,9 @@ D.slotBonus = function (kind, type) {
   var sk = D.SLOT_KIND[kind];
   return (sk && sk.types && sk.types[type]) ? sk : null;
 };
+
+/* 사격 건물(궁수·마법·박격포) 판별 */
+D.SHOOTERS = { tower: 1, arcane: 1, mortar: 1 };
 
 /* 건물의 현재 수치. tier 4는 D.T4 + 분기 t4 보정을 읽는다.
    slot 은 자리 성격(choke/high/fertile) — b.slot 이 있으면 그것을 쓴다. */
@@ -519,8 +717,18 @@ D.bstat = function (b, perks, leg, slot) {
     guardDmg: base.guardDmg ? base.guardDmg[t] : 0,
     guardCd: 1.0, guardSpd: 52, guardR: 13,
     splash: 0, burn: 0, pierce: 0, hits: 1,
-    auraSlow: 0, auraR: 0, heal: 0, healR: 0, auraHaste: 0
+    auraSlow: 0, auraR: 0, heal: 0, healR: 0, auraHaste: 0,
+    slow: 0, slowT: 0, freeze: 0, chain: 0, chainR: 0, chainMul: 0.75,
+    kb: 0, stun: 0, pellets: 0,
+    auraDmg: 0, auraHeal: 0, heroDmg: 0, guardBoost: 0
   };
+  if (base.slow) st.slow = base.slow[t];
+  if (base.slowT) st.slowT = base.slowT[t];
+  if (base.splash) st.splash = base.splash[t];
+  if (base.kb) st.kb = base.kb[t];
+  if (base.auraDmg) st.auraDmg = base.auraDmg[t];
+  if (base.auraHaste) st.auraHaste = base.auraHaste[t];
+  if (base.auraR) st.auraR = base.auraR[t];
   if (b.tier >= 4 && D.T4[b.type]) {
     var q = D.T4[b.type];
     for (var qk in q) if (qk !== 'line') st[qk] = q[qk];
@@ -535,10 +743,11 @@ D.bstat = function (b, perks, leg, slot) {
     if (b.tier >= 4 && br.t4) { for (var j in br.t4) st[j] = br.t4[j]; }
   }
   var P = perks || {};
+  var isShooter = !!D.SHOOTERS[b.type];
   if (P.forge) st.maxhp = Math.round(st.maxhp * 1.2);
   if (b.type === 'wall' && P.wall) { st.maxhp = Math.round(st.maxhp * 1.35); st.thorns += 4; }
-  if ((b.type === 'tower') && P.archer) { st.dmg = Math.round(st.dmg * 1.18); }
-  if ((b.type === 'tower') && P.watch) { st.range = Math.round(st.range * 1.10); }
+  if (isShooter && P.archer) { st.dmg = Math.round(st.dmg * 1.18); }
+  if (isShooter && P.watch) { st.range = Math.round(st.range * 1.10); }
   if (b.type === 'barracks') {
     if (P.garrison) { st.guards += 1; st.guardHp = Math.round(st.guardHp * 1.2); }
     if (P.drill) { st.guardDmg = Math.round(st.guardDmg * 1.3); }
@@ -549,11 +758,16 @@ D.bstat = function (b, perks, leg, slot) {
   if (slot) {
     if (slot.kind === 'choke' && (b.type === 'wall' || b.type === 'barracks')) {
       st.maxhp = Math.round(st.maxhp * 1.20);
-    } else if (slot.kind === 'high' && b.type === 'tower') {
+    } else if (slot.kind === 'high' && isShooter) {
       st.range = Math.round(st.range * 1.15);
       st.dmg = Math.max(1, Math.round(st.dmg * 1.10));
     } else if (slot.kind === 'fertile' && b.type === 'mill') {
       st.tax = Math.round(st.tax * 1.25);
+    } else if (slot.kind === 'fertile' && b.type === 'forge') {
+      st.auraR = Math.round(st.auraR * 1.25);
+      st.auraDmg = Math.round(st.auraDmg * 1.20 * 1000) / 1000;
+      st.auraHeal = Math.round(st.auraHeal * 1.20 * 10) / 10;
+      st.auraHaste = Math.round(st.auraHaste * 1.20 * 1000) / 1000;
     }
   }
   return st;
@@ -581,6 +795,18 @@ D.upgradeCost = function (b, leg) {
 };
 
 /* 유산 노드 찾기 */
+/* 성채 수치: 레벨 + 특전·유산 보정 */
+D.castleStat = function (lv, perks, leg) {
+  var L = D.CASTLE_LV[Math.max(0, Math.min(2, (lv || 1) - 1))];
+  var P = perks || {}, Lg = leg || {};
+  var hp = L.hp + (P.castle ? 30 : 0) + (Lg.b_castle ? 60 : 0);
+  return { lv: L.lv || (lv || 1), name: L.name, hp: hp, gold: L.gold, dmg: L.dmg, range: L.range, cd: L.cd };
+};
+D.castleUpCost = function (lv) {
+  var next = D.CASTLE_LV[lv];
+  return next ? next.cost : 0;
+};
+
 /* 옛 저장의 건물 id('n0', 'e4' …) → 그 시절 좌표 */
 D.legacySlotPos = function (bfId, id) {
   var tbl = D.LEGACY_SLOTS[bfId];
@@ -623,14 +849,18 @@ D.laneSpawn = function (lane, halfW, halfH) {
 D.laneSpeedMul = function (R) {
   return Math.max(0.9, Math.min(1.45, R / 560));
 };
+/* 경로 길이 보정 — 긴 산길을 도는 적은 조금 빠르게 */
+D.pathSpeedMul = function (len) {
+  return Math.max(0.95, Math.min(1.45, len / 1150));
+};
 
 /* 웨이브 총량(밤별 강화) */
 D.scaleFor = function (bfId, night) {
   var mul = 1;
   if (bfId === 'bridges') mul = 1.12;
-  if (bfId === 'fortress') mul = 1.2;
-  if (bfId === 'frost') mul = 1.30;
-  mul *= 1 + Math.max(0, night - 1) * 0.08;
+  if (bfId === 'fortress') mul = 1.18;
+  if (bfId === 'frost') mul = 1.26;
+  mul *= 1 + Math.max(0, night - 1) * 0.10;
   return mul;
 };
-D.SPAWN_MUL = 1.2;
+D.SPAWN_MUL = 1.22;

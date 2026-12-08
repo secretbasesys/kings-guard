@@ -23,12 +23,22 @@ const R = (function () {
     cv.width = Math.floor(cw * dpr); cv.height = Math.floor(ch * dpr);
     cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
     S = cw / VIEW_W;
-    OX = cw / 2 - D.CASTLE.x * S;
-    OY = ch / 2 - D.CASTLE.y * S;
+    OX = cw / 2 - D.VIEW.x * S;
+    OY = ch / 2 - D.VIEW.y * S;
     halfW = cw / 2 / S; halfH = ch / 2 / S;
     px = Math.max(2, Math.min(3, Math.round(S * 5.0)));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
+    groundKey = '';
+    buildGround();
+  }
+
+  /* 전장이 바뀌었을 때 — 카메라와 지형을 새 성채 자리에 맞춘다 */
+  function onField() {
+    if (!cw) return;
+    OX = cw / 2 - D.VIEW.x * S;
+    OY = ch / 2 - D.VIEW.y * S;
+    halfW = cw / 2 / S; halfH = ch / 2 / S;
     groundKey = '';
     buildGround();
   }
@@ -48,7 +58,7 @@ const R = (function () {
   /* ---------------- 지형 프리렌더 ---------------- */
   function buildGround() {
     if (!cw || !ch) return;
-    const key = G.S.bf + 'x' + cv.width + 'x' + cv.height + 'x' + dpr;
+    const key = G.S.bf + 'x' + cv.width + 'x' + cv.height + 'x' + dpr + 'x' + D.CASTLE.x + ',' + D.CASTLE.y + ',' + D.VIEW.x + ',' + D.VIEW.y;
     if (key === groundKey && ground) return;
     groundKey = key;
     ground = document.createElement('canvas');
@@ -65,7 +75,7 @@ const R = (function () {
     const W = cw, H = ch;
     // 기본 지면 팔레트
     const pals = {
-      fortress: { a: '#3b2f33', b: '#463739', c: '#2e2529', path: '#5b4a41', path2: '#6d584b', edge: '#241d21' },
+      fortress: { a: '#3b2f33', b: '#463739', c: '#2e2529', path: '#6b5648', path2: '#8a6f5c', edge: '#241d21' },
       bridges: { a: '#3f9b58', b: '#4aab64', c: '#358649', path: '#a98a5b', path2: '#c2a271', edge: '#2a6f3f' },
       frost: { a: '#b7cbe0', b: '#d6e4f2', c: '#9db4cc', path: '#a19584', path2: '#b8ac9a', edge: '#6f6659' },
       plains: { a: '#4aa85f', b: '#57b86c', c: '#3d9452', path: '#b08a58', path2: '#c9a171', edge: '#337a45' }
@@ -130,57 +140,64 @@ const R = (function () {
         g.fillStyle = rnd() < 0.5 ? 'rgba(160,215,240,.32)' : 'rgba(120,180,220,.22)';
         g.fillRect(Math.round(x), Math.round(y), Math.round((6 + rnd() * 10) * Math.max(0.6, S * 1.8)), Math.max(1, Math.round(1.6 * Math.max(1, S * 2))));
       }
-      const [ix, iy] = w2s(500, 500);
-      const IRX = 372 * S, IRY = 372 * S;
-      // 모래톱 → 섬
+      const [ix, iy] = w2s(D.CASTLE.x, D.CASTLE.y);
+      const IRX = 372 * S, IRY = 412 * S;
+      // 모래톱 → 섬 (자리 11칸을 모두 품을 만큼 북남으로 긴 섬)
       g.fillStyle = '#c9b184';
       g.beginPath(); g.ellipse(ix, iy, IRX + 9 * Math.max(1, S * 2), IRY + 8 * Math.max(1, S * 2), 0, 0, 6.283); g.fill();
       g.fillStyle = pal.a;
       g.beginPath(); g.ellipse(ix, iy, IRX, IRY, 0, 0, 6.283); g.fill();
-      // 다리 회랑(동·서 땅)
+      // 다리 어귀의 작은 모래톱 (물 위 나무 다리는 아래에서 따로 그린다)
       [-1, 1].forEach(k => {
-        const x0 = ix + k * IRX * 0.9;
-        const x1 = ix + k * W;
+        const x0 = ix + k * IRX * 0.86;
+        const x1 = ix + k * (IRX * 0.9 + 16 * S);
         g.fillStyle = '#c9b184';
-        g.fillRect(Math.min(x0, x1), iy - 66 * S, Math.abs(x1 - x0), 132 * S);
-        g.fillStyle = pal.a;
-        g.fillRect(Math.min(x0, x1), iy - 58 * S, Math.abs(x1 - x0), 116 * S);
+        g.fillRect(Math.min(x0, x1), iy - 62 * S, Math.abs(x1 - x0), 124 * S);
       });
     }
 
-    // 길 (4방)
-    const lanes = (G.bfDef().lanes || ['n', 'e', 's', 'w']);
+    // 길 — 전장마다 다른 경로를 그대로 깔아 준다
+    const paths = D.pathsOf(G.bfDef());
     const frostBanks = bf === 'frost';
-    lanes.forEach(ln => {
-      const a = D.LANE[ln].a;
-      const x2 = 500 + Math.cos(a) * 1600, y2 = 500 + Math.sin(a) * 1600;
-      const [sx, sy] = w2s(500, 500), [ex, ey] = w2s(x2, y2);
-      g.lineCap = 'round';
-      g.strokeStyle = pal.edge; g.lineWidth = 118 * S;
-      g.beginPath(); g.moveTo(sx, sy); g.lineTo(ex, ey); g.stroke();
-      g.strokeStyle = pal.path; g.lineWidth = 100 * S;
-      g.beginPath(); g.moveTo(sx, sy); g.lineTo(ex, ey); g.stroke();
-      g.strokeStyle = pal.path2; g.lineWidth = 68 * S; g.globalAlpha = 0.55;
-      g.beginPath(); g.moveTo(sx, sy); g.lineTo(ex, ey); g.stroke();
-      g.globalAlpha = 1;
-      // 서리 협곡: 길가에 쌓인 눈 둑
-      if (frostBanks) {
-        const pa = a + Math.PI / 2;
-        [-1, 1].forEach(side => {
-          [0, 1].forEach(j => {
-            const ox = Math.cos(pa) * side * (54 + j * 5) * S;
-            const oy = Math.sin(pa) * side * (54 + j * 5) * S;
-            g.strokeStyle = j ? 'rgba(255,255,255,.55)' : 'rgba(140,172,205,.5)';
-            g.lineWidth = (j ? 6 : 9) * S;
-            g.beginPath(); g.moveTo(sx + ox, sy + oy); g.lineTo(ex + ox, ey + oy); g.stroke();
-          });
+    const strokePath = (col, wid, alpha) => {
+      g.strokeStyle = col; g.lineWidth = wid; g.globalAlpha = alpha == null ? 1 : alpha;
+      paths.forEach(p => {
+        g.beginPath();
+        p.pts.forEach((pt, i) => {
+          const [sx, sy] = w2s(pt[0], pt[1]);
+          if (i === 0) g.moveTo(sx, sy); else g.lineTo(sx, sy);
         });
-      }
-      for (let i = 0; i < 70; i++) {
-        const t = 0.06 + rnd() * 0.9;
-        const jx = (rnd() - 0.5) * 90 * S, jy = (rnd() - 0.5) * 90 * S;
-        g.fillStyle = 'rgba(80,62,40,.30)';
-        g.fillRect(Math.round(sx + (ex - sx) * t + jx), Math.round(sy + (ey - sy) * t + jy), Math.max(1, 2 * S), Math.max(1, 2 * S));
+        g.stroke();
+      });
+      g.globalAlpha = 1;
+    };
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    /* 쌍둥이 다리: 길은 섬 안에서만 난다 — 물 위는 나무 다리가 잇는다 */
+    const islandClip = bf === 'bridges';
+    if (islandClip) {
+      const [ixc, iyc] = w2s(D.CASTLE.x, D.CASTLE.y);
+      g.save();
+      g.beginPath(); g.ellipse(ixc, iyc, 374 * S, 414 * S, 0, 0, 6.283); g.clip();
+    }
+    const rw = islandClip ? 0.74 : 1;
+    strokePath(pal.edge, 118 * S * rw);
+    strokePath(pal.path, 100 * S * rw);
+    strokePath(pal.path2, 68 * S * rw, 0.55);
+    if (islandClip) g.restore();
+    if (frostBanks) {
+      strokePath('rgba(140,172,205,.5)', 108 * S);
+      strokePath('rgba(255,255,255,.55)', 106 * S);
+    }
+    paths.forEach(p => {
+      for (let i = 1; i < p.pts.length; i++) {
+        const [sx, sy] = w2s(p.pts[i - 1][0], p.pts[i - 1][1]);
+        const [ex, ey] = w2s(p.pts[i][0], p.pts[i][1]);
+        for (let k = 0; k < 46; k++) {
+          const t = 0.06 + rnd() * 0.9;
+          const jx = (rnd() - 0.5) * 88 * S, jy = (rnd() - 0.5) * 88 * S;
+          g.fillStyle = 'rgba(80,62,40,.30)';
+          g.fillRect(Math.round(sx + (ex - sx) * t + jx), Math.round(sy + (ey - sy) * t + jy), Math.max(1, 2 * S), Math.max(1, 2 * S));
+        }
       }
     });
 
@@ -245,7 +262,7 @@ const R = (function () {
 
     // 쌍둥이 다리: 물 위 나무 판자 다리
     if (bf === 'bridges') {
-      const [bx, by] = w2s(500, 500);
+      const [bx, by] = w2s(D.CASTLE.x, D.CASTLE.y);
       [-1, 1].forEach(k => {
         const xa = bx + k * 372 * S * 0.9, xb2 = bx + k * W;
         const top = by - 50 * S, hh = 100 * S;
@@ -271,20 +288,23 @@ const R = (function () {
     // 나무·바위·풀떨기 (길과 성채 근처 제외, 바깥은 숲)
     const onLand = (wx, wy) => {
       if (bf !== 'bridges') return true;
-      const ex = (wx - 500) / 372, ey = (wy - 500) / 372;
-      if (ex * ex + ey * ey <= 1) return true;
-      return Math.abs(wy - 500) < 56;
+      const ex = (wx - D.CASTLE.x) / 372, ey = (wy - D.CASTLE.y) / 412;
+      return ex * ex + ey * ey <= 1;
     };
     const keepOut = (x, y) => {
       const wx = (x - OX) / S, wy = (y - OY) / S;
       if (!onLand(wx, wy)) return true;
-      if (Math.hypot(wx - 500, wy - 500) < 185) return true;
-      for (let i = 0; i < lanes.length; i++) {
-        const a = D.LANE[lanes[i]].a;
-        const dx = wx - 500, dy = wy - 500;
-        const along = dx * Math.cos(a) + dy * Math.sin(a);
-        const across = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
-        if (along > 120 && across < 96) return true;
+      if (Math.hypot(wx - D.CASTLE.x, wy - D.CASTLE.y) < 200) return true;
+      for (let i = 0; i < paths.length; i++) {
+        const pts = paths[i].pts;
+        for (let k = 1; k < pts.length; k++) {
+          const ax = pts[k - 1][0], ay = pts[k - 1][1], bx2 = pts[k][0], by2 = pts[k][1];
+          const dx = bx2 - ax, dy = by2 - ay, L = dx * dx + dy * dy || 1;
+          let t = ((wx - ax) * dx + (wy - ay) * dy) / L;
+          t = Math.max(0, Math.min(1, t));
+          const px2 = ax + dx * t, py2 = ay + dy * t;
+          if (Math.hypot(wx - px2, wy - py2) < 96) return true;
+        }
       }
       return false;
     };
@@ -305,7 +325,7 @@ const R = (function () {
         const jx = x + (rnd() - 0.5) * cell, jy = y + (rnd() - 0.5) * cell;
         if (keepOut(jx, jy)) continue;
         const wx = (jx - OX) / S, wy = (jy - OY) / S;
-        const outer = Math.max(Math.abs(wx - 500) / limW, Math.abs(wy - 500) / limH);
+        const outer = Math.max(Math.abs(wx - D.VIEW.x) / limW, Math.abs(wy - D.VIEW.y) / limH);
         if (outer < 1.0) continue;
         if (outer < 1.08 && rnd() < 0.6) continue;
         if (rnd() < 0.22) continue;
@@ -513,6 +533,7 @@ const R = (function () {
       });
 
       drawStep(drawShots);
+      drawStep(drawZaps);
       drawStep(drawSlashes);
       drawStep(drawParts);
       drawStep(drawCoins);
@@ -767,12 +788,12 @@ const R = (function () {
   function drawLaneTelegraph(t) {
     const st = G.S;
     if (st.blend < 0.15) return;
-    const lanes = G.bfDef().lanes || ['n', 'e', 's', 'w'];
+    const paths = D.pathsOf(G.bfDef());
     const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
-    lanes.forEach(ln => {
-      const a = D.LANE[ln].a;
-      const R0 = D.laneSpawn(ln, halfW, halfH) - 46;
-      const [x, y] = w2s(500 + Math.cos(a) * R0, 500 + Math.sin(a) * R0);
+    paths.forEach(p => {
+      const pts = p.pts;
+      const a = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
+      const [x, y] = w2s(pts[0][0], pts[0][1]);
       ctx.save(); ctx.translate(x, y); ctx.rotate(a);
       ctx.globalAlpha = 0.35 + 0.35 * pulse;
       for (let i = 0; i < 3; i++) {
@@ -784,6 +805,16 @@ const R = (function () {
         ctx.closePath(); ctx.fill();
       }
       ctx.restore();
+      /* 화면 밖 시작점은 화면 가장자리로 당겨 보여 준다 */
+      const vx = Math.max(24, Math.min(cw - 24, x)), vy = Math.max(24, Math.min(ch - 24, y));
+      if (vx !== x || vy !== y) {
+        ctx.save(); ctx.translate(vx, vy); ctx.rotate(a);
+        ctx.globalAlpha = 0.30 + 0.30 * pulse;
+        ctx.fillStyle = '#ff6a58';
+        ctx.beginPath(); ctx.moveTo(10 * S, 0); ctx.lineTo(-2 * S, -9 * S); ctx.lineTo(-2 * S, 9 * S);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
     });
     ctx.globalAlpha = 1;
   }
@@ -901,17 +932,20 @@ const R = (function () {
       ctx.restore();
     }
     if (!b.ruined) {
-      // 분기 건물의 영역 연출 (군수 풍차 버프 범위 · 성광 방벽 빛무리)
-      if (b.branch === 'supply') {
-        const rr = 190 * S;
+      // 분기 건물의 영역 연출 (군수 풍차 버프 범위 · 성광 방벽 빛무리 · 대장간 오라)
+      if (b.branch === 'supply' || b.type === 'forge') {
+        const st0 = D.bstat(b, G.S.perks, G.S.leg);
+        const rr = (b.type === 'forge' ? (st0.auraR || 240) : 190) * S;
         ctx.save();
         ctx.globalAlpha = 0.10 + 0.04 * Math.sin(t * 2.2 + b.x * 0.01);
-        ctx.strokeStyle = '#9dffc0'; ctx.lineWidth = Math.max(1, 1.4 * S);
+        ctx.strokeStyle = b.branch === 'sanctuary' ? '#b8ffcf' : (b.branch === 'warforge' ? '#ffb07a' : '#9dffc0');
+        ctx.lineWidth = Math.max(1, 1.4 * S);
         ctx.beginPath(); ctx.ellipse(x, y, rr, rr * 0.55, 0, 0, 6.283); ctx.stroke();
         ctx.restore();
       } else if (b.branch === 'light') {
         SP.orb(ctx, S * 2.4, x, y - s.h * 0.45, 26, 'rgba(255,236,170,.30)', 0.22 + 0.06 * Math.sin(t * 2.4));
       }
+      if (b.branch === 'sanctuary') SP.orb(ctx, S * 2.2, x, y - s.h * 0.5, 22, 'rgba(184,255,207,.35)', 0.24);
     }
     ctx.save();
     try {
@@ -969,7 +1003,26 @@ const R = (function () {
     const s = SP.size('castle', px) || { w: 110, h: 120 };
     shadow(x, y + 2 * S, s.w * 0.42, s.w * 0.11, 0.34);
     const dmg = 1 - G.S.castle.hp / G.S.castle.max;
+    const lv = G.S.castle.lv || 1;
+    /* 성채 단계별 빛무리 — 2단계부터 성벽이 금빛으로 빛난다 */
+    if (lv >= 2) {
+      SP.orb(ctx, S * 2.2, x, y - s.h * 0.32, 46, lv >= 3 ? 'rgba(255,226,150,.30)' : 'rgba(200,230,255,.20)', 0.30 + 0.06 * Math.sin(t * 2.2));
+    }
     SP.draw(ctx, 'castle', x, y, px, {});
+    /* 성채 단계 표식 — 깃발 수와 금테 */
+    const flags = lv;
+    for (let i = 0; i < flags; i++) {
+      const fx = x + (i - (flags - 1) / 2) * s.w * 0.30;
+      const top = y - s.h * 0.86 - i * 2 * S;
+      ctx.fillStyle = '#4a3418';
+      ctx.fillRect(Math.round(fx), Math.round(top), Math.max(1, 1.4 * S), Math.max(3, 9 * S));
+      ctx.fillStyle = lv >= 3 ? '#ffd964' : '#e05555';
+      const w = Math.max(3, 7 * S), h = Math.max(2, 5 * S);
+      const fw = Math.sin(t * 4 + i) * 1.2 * S;
+      ctx.beginPath();
+      ctx.moveTo(fx + 1, top); ctx.lineTo(fx + 1 + w + fw, top + h * 0.5); ctx.lineTo(fx + 1, top + h);
+      ctx.closePath(); ctx.fill();
+    }
     // 문 앞 횃불
     [-1, 1].forEach(k => {
       const tx = x + k * s.w * 0.22, ty = y - s.h * 0.02;
@@ -1006,14 +1059,37 @@ const R = (function () {
       const [x, y] = w2s(p.x, p.y);
       const a = Math.atan2(p.vy, p.vx);
       if (!isFinite(x) || !isFinite(y) || !isFinite(a)) return;
+      /* 포탄은 포물선을 그린다 — 화면에서만 위로 띄운다 */
+      let lobY = 0;
+      if (p.lob && p.total) {
+        const k = 1 - Math.max(0, p.life) / p.total;
+        lobY = -Math.sin(Math.PI * Math.min(1, k)) * 54 * S;
+      }
       ctx.save();
       try {
-      ctx.translate(x, y); ctx.rotate(a);
+      ctx.translate(x, y + lobY); ctx.rotate(a);
       if (p.kind === 'boulder') {
         ctx.fillStyle = '#8d8478';
         ctx.beginPath(); ctx.arc(0, 0, 9 * S, 0, 6.283); ctx.fill();
         ctx.fillStyle = '#a89e90';
         ctx.fillRect(-3 * S, -4 * S, 5 * S, 4 * S);
+      } else if (p.kind === 'shell') {
+        if (lobY) {
+          ctx.fillStyle = 'rgba(10,14,12,.25)';
+          ctx.beginPath(); ctx.ellipse(0, -lobY, 6 * S, 2.6 * S, 0, 0, 6.283); ctx.fill();
+        }
+        ctx.fillStyle = '#3c3228';
+        ctx.beginPath(); ctx.arc(0, 0, 6 * S, 0, 6.283); ctx.fill();
+        ctx.fillStyle = '#8a7350';
+        ctx.beginPath(); ctx.arc(-1.5 * S, -1.5 * S, 2.4 * S, 0, 6.283); ctx.fill();
+        ctx.fillStyle = 'rgba(255,190,120,.8)';
+        ctx.fillRect(-9 * S, -1 * S, 3 * S, 2 * S);
+      } else if (p.kind === 'arcane' || p.kind === 'bolt') {
+        SP.orb(ctx, Math.max(0.6, S * 1.6), 0, 0, 8, p.color || '#b9a0ff', 0.95);
+        ctx.fillStyle = p.color || '#b9a0ff';
+        ctx.fillRect(-(p.len || 8) * S, -1.2 * S, (p.len || 8) * S, 2.4 * S);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-2 * S, -1 * S, 4 * S, 2 * S);
       } else if (p.kind === 'wave') {
         ctx.strokeStyle = 'rgba(255,90,110,.9)'; ctx.lineWidth = 5 * S;
         ctx.beginPath(); ctx.arc(0, 0, 16 * S, -1.1, 1.1); ctx.stroke();
@@ -1031,6 +1107,37 @@ const R = (function () {
       }
       } finally { ctx.restore(); }
     });
+  }
+
+  function drawZaps() {
+    const arr = G.S.zaps;
+    if (!arr || !arr.length) return;
+    arr.forEach(z => {
+      const [x1, y1] = w2s(z.x1, z.y1);
+      const [x2, y2] = w2s(z.x2, z.y2);
+      if (!isFinite(x1) || !isFinite(x2)) return;
+      const k = Math.max(0, z.life / z.max);
+      ctx.save();
+      ctx.globalAlpha = k;
+      ctx.strokeStyle = z.c || '#e6dcff';
+      ctx.lineWidth = Math.max(1.4, 2.6 * S * k);
+      ctx.beginPath();
+      const seg = 4;
+      ctx.moveTo(x1, y1);
+      for (let i = 1; i < seg; i++) {
+        const t = i / seg;
+        const nx = x1 + (x2 - x1) * t + (Math.random() - 0.5) * 10 * S;
+        const ny = y1 + (y2 - y1) * t + (Math.random() - 0.5) * 10 * S;
+        ctx.lineTo(nx, ny);
+      }
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.85)';
+      ctx.lineWidth = Math.max(1, 1.1 * S * k);
+      ctx.stroke();
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
   }
 
   function drawSlashes() {
@@ -1233,7 +1340,7 @@ const R = (function () {
   function resizeCheck() { }
 
   return {
-    fit: fit, render: render, buildGround: buildGround, reset: hardReset,
+    fit: fit, render: render, buildGround: buildGround, onField: onField, reset: hardReset,
     drawError: function () { return drawErr; },
     toWorld: function (cx, cy) { return { x: (cx - OX) / S, y: (cy - OY) / S }; },
     press: function (id) { pressId = id; pressT = performance.now(); },

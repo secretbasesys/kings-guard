@@ -25,56 +25,76 @@ LEG = {
 BUILD_JS = """
 (() => {
   const S = G.S;
-  // v1.4.0: 자리 성격에 맞춰 짓고(kindPri), 있는 건물을 먼저 올린다(사람처럼)
-  const kindPri = {
-    choke: ['wall','barracks','tower','mill'],
-    high: ['tower','barracks','wall','mill'],
-    fertile: ['mill','tower','wall','barracks']
-  };
   let acted = 0;
-  const branchIt = () => {
-    for (const s of S.slots) {
-      if (!s.b) continue;
-      if (s.b.tier >= 3 && !s.b.branch) {
-        // 한 가지 정책으로: 군중엔 화염, 길목엔 중갑, 벽엔 가시, 풍차엔 왕실
-        if (s.b.type === 'tower') G.branch(s.id, 'flame');
-        if (s.b.type === 'barracks') G.branch(s.id, 'heavy');
-        if (s.b.type === 'wall') G.branch(s.id, 'thorn');
-        if (s.b.type === 'mill') G.branch(s.id, 'royal');
+  const BR = { tower: 'flame', arcane: 'ice', mortar: 'quake', barracks: 'heavy',
+               wall: 'thorn', mill: 'royal', forge: 'warforge' };
+  const maxT = S.leg.b_t4 ? 4 : 3;
+  const near = (a) => Math.hypot(a.x - D.CASTLE.x, a.y - D.CASTLE.y);
+  const free = () => S.slots.filter(s => !s.b).sort((a, b) => near(a) - near(b));
+  /* 길에 가까운 자리일수록 화력이 길을 덮는다 — 사람이 보는 것과 같은 기준 */
+  const pathDist = (s) => {
+    let best = 1e9;
+    D.pathsOf(G.bfDef()).forEach(p => {
+      for (let k = 1; k < p.pts.length; k++) {
+        const ax = p.pts[k-1][0], ay = p.pts[k-1][1], bx = p.pts[k][0], by = p.pts[k][1];
+        const dx = bx-ax, dy = by-ay, L = dx*dx+dy*dy || 1;
+        let u = ((s.x-ax)*dx + (s.y-ay)*dy) / L; u = Math.max(0, Math.min(1, u));
+        const d = Math.hypot(s.x - (ax+dx*u), s.y - (ay+dy*u));
+        if (d < best) best = d;
+      }
+    });
+    return best;
+  };
+  const pick = (t) => {
+    const f = free();
+    const kindWanted = t === 'wall' ? 'choke' : t === 'mill' ? 'fertile' : 'high';
+    const h = f.filter(s => s.kind === kindWanted);
+    const pool = h.length ? h : f;
+    pool.sort((a, b) => (pathDist(a) - pathDist(b)) || (near(a) - near(b)));
+    return pool[0];
+  };
+  const tryBuild = (t) => {
+    const s = pick(t);
+    if (!s) return false;
+    if (G.build(s.id, t)) { acted++; return true; }
+    return false;
+  };
+  const upAll = (stopAt) => {
+    for (let pass = 0; pass < 2; pass++) {
+      const list = S.slots.filter(s => s.b).sort((a, b) => near(a) - near(b));
+      for (const s of list) {
+        const b = s.b;
+        while (b.tier < maxT && (!stopAt || S.gold >= stopAt)) { if (!G.upgrade(s.id)) break; acted++; }
+        if (b.tier >= 3 && !b.branch && (!stopAt || S.gold >= 0)) { G.branch(s.id, BR[b.type] || 'thorn'); acted++; }
       }
     }
   };
-  const order3 = () => S.slots.slice().sort((a, b) => {
-    const w = { tower: 0, barracks: 1, wall: 2, mill: 3 };
-    return (w[a.b && a.b.type] || 4) - (w[b.b && b.b.type] || 4);
-  });
-  const upgradeAll = () => {
-    for (let pass = 0; pass < 3; pass++) {
-      branchIt();
-      for (const s of S.slots) {
-        if (!s.b) continue;
-        while (s.b.tier < (S.leg.b_t4 ? 4 : 3)) { if (!G.upgrade(s.id)) break; acted++; }
-      }
-    }
-    branchIt();
-  };
-  // 4일차부터는 있던 것을 먼저 올린다 (확장 → 강화로 무게중심 이동)
-  if (S.night >= 4) upgradeAll();
-  // 새 자리는 밤이 갈수록 조금씩 (최대 전부)
-  const cap = Math.min(S.slots.length, 2 + Math.floor(S.night * 1.5));
+  /* 1) 성채 2단계(화살) — 3일차부터 */
+  if (S.night >= 3 && S.castle.lv < 2) { while (S.castle.lv < 2 && G.upgradeCastle()) acted++; }
+  /* 2) 사격탑을 먼저: 1일차에는 최소 2기 */
+  const shooters = () => S.slots.filter(s => s.b && (s.b.type === 'tower' || s.b.type === 'arcane' || s.b.type === 'mortar')).length;
+  const wantShoot = S.night === 1 ? 2 : Math.min(4, 1 + Math.floor(S.night / 2));
+  while (shooters() < wantShoot && (tryBuild(S.night >= 4 ? 'mortar' : 'tower'))) { }
+  /* 3) 길목 성벽 하나 */
+  if (!S.slots.some(s => s.b && s.b.type === 'wall')) tryBuild('wall');
+  /* 4) 병영(수비병) 하나 — 2일차부터 */
+  if (S.night >= 2 && !S.slots.some(s => s.b && s.b.type === 'barracks')) tryBuild('barracks');
+  /* 5) 대장간 — 4일차부터 */
+  if (S.night >= 4 && !S.slots.some(s => s.b && s.b.type === 'forge')) tryBuild('forge');
+  /* 6) 남는 금화로 업그레이드 */
+  upAll(40);
+  /* 7) 풍요 자리에는 풍차 — 3일차부터 */
+  if (S.night >= 3 && !S.slots.some(s => s.b && s.b.type === 'mill')) tryBuild('mill');
+  /* 8) 3일차 이후 성채 3단계 */
+  if (S.night >= 5 && S.castle.lv < 3) { while (S.castle.lv < 3 && G.upgradeCastle()) acted++; }
+  /* 9) 남는 자리 채우기 */
+  const cap = Math.min(S.slots.length, 3 + Math.floor(S.night * 1.2));
   let have = S.slots.filter(s => s.b).length;
-  // 성채에 가까운 자리부터, 그 자리의 주력 건물 하나만 (없으면 건너뛴다)
-  const primary = { choke: 'wall', high: 'tower', fertile: 'mill' };
-  const order = S.slots.slice().sort((a, b) =>
-    Math.hypot(a.x - 500, a.y - 500) - Math.hypot(b.x - 500, b.y - 500)).map(s => s.id);
-  for (const id of order) {
-    if (have >= cap) break;
-    const slot = S.slots.find(s => s.id === id);
-    if (!slot || slot.b) continue;
-    const t = primary[slot.kind] || 'tower';
-    if (G.build(id, t)) { acted++; have++; }
+  const order = ['arcane', 'mortar', 'tower', 'wall'];
+  for (const t of order) {
+    while (have < cap && S.gold >= D.buildCost(t, S.leg) && tryBuild(t)) have++;
   }
-  upgradeAll();
+  upAll(0);
   UI.onState();
   return acted;
 })()

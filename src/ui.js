@@ -53,7 +53,15 @@ const UI = (function () {
     if (!canvas || !stage) return;
     const r = stage.getBoundingClientRect();
     const pad = r.width > r.height && r.height < 520 ? 6 : 8;
-    const w = Math.max(120, r.width - pad * 2), h = Math.max(120, r.height - pad * 2);
+    /* 가로 화면에서만 스테이지 패딩(HUD 자리로 비운 위쪽 여백)을 뺀다 */
+    const land = !!(window.matchMedia && window.matchMedia('(orientation: landscape) and (max-height: 520px)').matches);
+    let pl = 0, pt = 0;
+    if (land && window.getComputedStyle) {
+      const cs = getComputedStyle(stage);
+      pl = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      pt = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    }
+    const w = Math.max(120, r.width - pl - pad * 2), h = Math.max(120, r.height - pt - pad * 2);
     let cw2, ch2;
     if (h > w * 1.12) {
       // 세로 화면: 모서리 여백 없이 가용 높이를 그대로 쓰는 세로 아레나
@@ -90,6 +98,18 @@ const UI = (function () {
       onState();
     });
     $('btnNight').addEventListener('click', function () { A.sfx('click'); G.startNight(); onState(); });
+    $('btnCastleUp').addEventListener('click', function () {
+      if (G.upgradeCastle()) { openCastle(); toast('성채를 올렸습니다'); }
+      else toast('금화가 부족합니다');
+    });
+    document.querySelectorAll('#bRally button').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!editingSlot) return;
+        G.setRally(editingSlot, btn.getAttribute('data-rally'));
+        document.querySelectorAll('#bRally button').forEach(function (b2) { b2.classList.remove('on'); });
+        btn.classList.add('on');
+      });
+    });
     $('btnSkill').addEventListener('click', function () { G.heroSkill(); });
     $('btnSettings').addEventListener('click', function () { A.sfx('click'); G.S.screen = 'settings'; onState(); });
     $('btnSetBack').addEventListener('click', function () { A.sfx('click'); G.S.screen = G.S.waveState && !G.S.isNight ? 'day' : 'day'; onState(); });
@@ -267,10 +287,73 @@ const UI = (function () {
   }
 
   function tapWorld(cx, cy) {
+    /* 자리 패드가 성채 그림 위로 살짝 겹치는 해상도가 있다 — 자리를 먼저 본다 */
     const s = slotAt(cx, cy);
-    if (!s) return;
-    if (s.b) openBuilding(s); else openBuild(s);
-    G.ring(s.x, s.y, 10, 95, 0.42, '#ffeeb8');
+    if (s) {
+      if (s.b) openBuilding(s); else openBuild(s);
+      G.ring(s.x, s.y, 10, 95, 0.42, '#ffeeb8');
+      return;
+    }
+    if (castleAt(cx, cy)) {
+      if (G.S.isNight) { toast('밤에는 성을 고칠 수 없습니다'); return; }
+      openCastle();
+      G.ring(D.CASTLE.x, D.CASTLE.y - 20, 10, 150, 0.5, '#ffeeb8');
+    }
+  }
+
+  /* 성채 스프라이트 위를 눌렀는가 (빈 자리보다 먼저 검사) */
+  function castleAt(cx, cy) {
+    const v = R.view();
+    const s = SP.size('castle', R.px) || { w: 108, h: 116 };
+    const bx = v.ox + D.CASTLE.x * v.S - s.w / 2;
+    const by = v.oy + (D.CASTLE.y + 34) * v.S - s.h;
+    /* 지붕 끝(위 12%)은 그림만 있고 비어 있다 — 몸통을 누르게 한다 */
+    const top = by + s.h * 0.12;
+    return cx >= bx - 6 && cx <= bx + s.w + 6 && cy >= top - 6 && cy <= by + s.h + 6;
+  }
+
+  /* ---------------- 성채 시트 ---------------- */
+  function openCastle() {
+    const S = G.S;
+    const cs = G.castleStatNow();
+    const lv = S.castle.lv || 1;
+    $('cName').textContent = cs.name;
+    $('cTier').textContent = lv + '단계 · ' + (lv >= 3 ? '최고 단계' : '성벽과 탑을 세운다');
+    $('cIcon').innerHTML = ''; $('cIcon').appendChild(iconBox('castle', 38));
+    const dots = $('cDots');
+    dots.innerHTML = '';
+    for (let i = 1; i <= 3; i++) {
+      const d = document.createElement('i');
+      d.className = i <= lv ? 'on' : '';
+      dots.appendChild(d);
+    }
+    const rows = [
+      ['최대 HP', Math.round(cs.hp)],
+      ['자체 화살', cs.dmg ? ('피해 ' + cs.dmg + ' · 사거리 ' + cs.range) : '없음'],
+      ['아침 금화', cs.gold ? '+' + cs.gold : '없음']
+    ];
+    const box = $('cStats');
+    box.innerHTML = '';
+    rows.forEach(function (r) {
+      const el = document.createElement('div');
+      el.className = 'c-row';
+      el.innerHTML = '<span>' + r[0] + '</span><b>' + r[1] + '</b>';
+      box.appendChild(el);
+    });
+    const btn = $('btnCastleUp');
+    if (lv >= 3) {
+      btn.classList.add('hidden');
+      $('cNext').textContent = '성채가 완성되었습니다';
+    } else {
+      btn.classList.remove('hidden');
+      const cost = D.castleUpCost(lv);
+      const nx = D.CASTLE_LV[lv];
+      btn.textContent = '성채 올리기 · ◉' + cost;
+      btn.disabled = S.gold < cost;
+      $('cNext').textContent = '다음 단계 · HP ' + nx.hp + ' · 화살 ' + nx.dmg + ' · 아침 +' + nx.gold;
+    }
+    openSheet('sheetCastle');
+    A.sfx('click');
   }
 
   /* ---------------- 화면 ---------------- */
@@ -401,7 +484,7 @@ const UI = (function () {
     const chips = $('introChips');
     chips.innerHTML = '';
     const items = bf
-      ? [bf.nights + '밤', bf.lanes.length + '방 길목', '보스 · ' + D.ENEMY[bf.boss].name, bf.mod]
+      ? [bf.nights + '밤', D.pathsOf(bf).length + '경로', '보스 · ' + D.ENEMY[bf.boss].name, bf.mod]
       : ['무한', '4방 길목', '5밤마다 보스', '밤마다 +13% 강화'];
     items.forEach(function (s) { const sp = document.createElement('span'); sp.textContent = s; chips.appendChild(sp); });
     const wl = $('weaponList');
@@ -428,7 +511,7 @@ const UI = (function () {
     rows.innerHTML =
       '<div class="settle-row"><span>적 처치</span><b>+' + st.kills + '</b></div>' +
       '<div class="settle-row' + (st.tax ? '' : ' dim') + '"><span>풍차 세금</span><b>+' + st.tax + '</b></div>' +
-      '<div class="settle-row"><span>성채 세금</span><b>+' + st.base + '</b></div>' +
+      '<div class="settle-row"><span>성채 세금</span><b>+' + (st.base + (st.castle || 0)) + '</b></div>' +
       '<div class="settle-row fame"><span>명성 ★</span><b>+' + (st.fame || 0) + '</b></div>';
     rows.innerHTML += '<div class="settle-row dim"><span>영웅 레벨</span><b>Lv ' + (st.lv || 1) +
       (G.S.pending > 0 ? ' · 강화 ' + G.S.pending + '회 대기' : '') + '</b></div>';
@@ -691,12 +774,11 @@ const UI = (function () {
       const card = document.createElement('button');
       card.className = 'build-card' + (G.S.gold < cost ? ' cant' : '') + (bonus ? ' rec' : '');
       card.innerHTML = '<div class="bc-ic"></div>' +
-        '<div class="bc-t"><b>' + b.name + '</b><span>' + b.line[0] +
-        (k === 'wall' && G.S.leg && G.S.leg.b_wall ? ' · 유산 -15%' : '') + '</span>' +
-        (bonus ? '<i class="bc-badge" style="--kc:' + bonus.color + '">추천 · ' + bonus.short + '</i>' : '') +
-        '</div>' +
-        '<div class="bc-cost">◉' + cost + '</div>';
-      card.querySelector('.bc-ic').appendChild(iconBox(k));
+        '<div class="bc-t"><b>' + b.name + '<em class="bc-cost">◉' + cost + '</em></b>' +
+        '<span>' + b.short + (k === 'wall' && G.S.leg && G.S.leg.b_wall ? ' · 유산 -15%' : '') + '</span>' +
+        (bonus ? '<i class="bc-badge" style="--kc:' + bonus.color + '">' + bonus.short + '</i>' : '') +
+        '</div>';
+      card.querySelector('.bc-ic').appendChild(iconBox(k, 28));
       card.addEventListener('click', function () {
         if (!G.build(buildSlot, k)) { toast('금화가 부족합니다'); return; }
         closeSheets();
@@ -717,8 +799,7 @@ const UI = (function () {
     $('bIcon').innerHTML = ''; $('bIcon').appendChild(iconBox(b.branch || b.type));
     $('bName').textContent = st.name;
     const tierLabel = b.tier >= 4 ? '4단계 · 왕실'
-      : b.branch ? D.BRANCH[b.branch].name : D.BUILD[b.type].tierName[b.tier - 1];
-    $('bTier').textContent = b.tier + '단계 · ' + tierLabel;
+      : b.branch ? D.BRANCH[b.branch].name : D.BUILD[b.type].tierName[b.tier - 1];    $('bTier').textContent = b.tier + '단계 · ' + tierLabel;
     const kEl2 = $('bSlotKind');
     if (kEl2) {
       const kd = D.slotKind(slot.kind);
@@ -731,12 +812,25 @@ const UI = (function () {
     const stats = [];
     stats.push('HP ' + Math.round(st.maxhp));
     if (b.type === 'tower') { stats.push('피해 ' + st.dmg); stats.push('사거리 ' + st.range); if (st.splash) stats.push('광역 ' + st.splash); if (st.pierce) stats.push('관통 ' + st.pierce); }
+    if (b.type === 'arcane') { stats.push('피해 ' + st.dmg); stats.push('사거리 ' + st.range); if (st.slow) stats.push('둔화 ' + Math.round(st.slow * 100) + '%'); if (st.chain) stats.push('연쇄 ' + st.chain); }
+    if (b.type === 'mortar') { stats.push('피해 ' + st.dmg); stats.push('사거리 ' + st.range); stats.push('광역 ' + st.splash); if (st.stun) stats.push('기절 ' + st.stun + '초'); if (st.pellets) stats.push(st.pellets + '갈래'); }
     if (b.type === 'wall') { stats.push('가시 ' + st.thorns); }
     if (b.type === 'barracks') { stats.push('수비병 ' + st.guards); stats.push('수비병 HP ' + st.guardHp); }
     if (b.type === 'mill') { stats.push('세금 +' + st.tax); }
+    if (b.type === 'forge') { stats.push('범위 ' + Math.round(st.auraR)); stats.push('피해 +' + Math.round((st.auraDmg || 0) * 100) + '%'); if (st.auraHaste) stats.push('공속 +' + Math.round(st.auraHaste * 100) + '%'); if (st.auraHeal) stats.push('회복 +' + st.auraHeal); if (st.heroDmg) stats.push('영웅 +' + Math.round(st.heroDmg * 100) + '%'); }
     const row = $('bStats');
     row.innerHTML = '';
     stats.forEach(function (s) { const sp = document.createElement('span'); sp.textContent = s; row.appendChild(sp); });
+
+    /* 병영: 집결 지점 (전진 / 수비 / 후퇴) */
+    const rw = $('bRally');
+    if (b.type === 'barracks') {
+      rw.classList.remove('hidden');
+      const cur = b.rally || 'hold';
+      rw.querySelectorAll('button').forEach(function (btn) {
+        btn.classList.toggle('on', btn.getAttribute('data-rally') === cur);
+      });
+    } else rw.classList.add('hidden');
 
     const up = $('btnUpgrade');
     const br = $('bBranch');
@@ -787,14 +881,15 @@ const UI = (function () {
     A.sfx('click');
   }
 
-  function iconBox(kind) {
+  function iconBox(kind, size) {
+    const box = size || 40;
     const c = document.createElement('canvas');
-    c.width = 48; c.height = 48;
+    c.width = box + 8; c.height = box + 8;
     const g = c.getContext('2d');
-    g.clearRect(0, 0, 48, 48);
+    g.clearRect(0, 0, box + 8, box + 8);
     g.imageSmoothingEnabled = false;
-    try { SP.icon(g, kind, 24, 45, 40, { tier: 2 }); } catch (e) { }
-    c.style.width = '40px'; c.style.height = '40px';
+    try { SP.icon(g, kind, (box + 8) / 2, box + 4, box, { tier: 2 }); } catch (e) { }
+    c.style.width = box + 'px'; c.style.height = box + 'px';
     return c;
   }
 
@@ -802,6 +897,7 @@ const UI = (function () {
     $('shade').classList.remove('hidden');
     $('sheetBuild').classList.add('hidden');
     $('sheetBuilding').classList.add('hidden');
+    $('sheetCastle').classList.add('hidden');
     $(id).classList.remove('hidden');
     sheetDownMark = lastDownAt;
     sheetOpenedAt = now();
@@ -810,6 +906,7 @@ const UI = (function () {
     $('shade').classList.add('hidden');
     $('sheetBuild').classList.add('hidden');
     $('sheetBuilding').classList.add('hidden');
+    $('sheetCastle').classList.add('hidden');
     buildSlot = null; editingSlot = null;
     sheetDownMark = -1;
   }

@@ -15,6 +15,12 @@ const SP = (function () {
     flame: { w: 30 }, sniper: { w: 27 },
     barracks1: { w: 33 }, barracks2: { w: 33 }, barracks3: { w: 33 },
     heavy: { w: 33 }, spear: { w: 33 },
+    arcane1: { w: 28 }, arcane2: { w: 28 }, arcane3: { w: 28 },
+    ice: { w: 28 }, bolt: { w: 27 },
+    mortar1: { w: 34 }, mortar2: { w: 34 }, mortar3: { w: 34 },
+    quake: { w: 34 }, canister: { w: 34 },
+    forge1: { w: 32 }, forge2: { w: 32 }, forge3: { w: 32 },
+    warforge: { w: 33 }, sanctuary: { w: 32 },
     mill1: { w: 34 }, mill2: { w: 34 }, mill3: { w: 34 },
     mill_royal: { w: 34 }, mill_supply: { w: 34 },
     rubble: { w: 34 },
@@ -31,6 +37,9 @@ const SP = (function () {
   const BY_TYPE = {
     wall: ['wall1', 'wall2', 'wall3'],
     tower: ['tower1', 'tower2', 'tower3'],
+    arcane: ['arcane1', 'arcane2', 'arcane3'],
+    mortar: ['mortar1', 'mortar2', 'mortar3'],
+    forge: ['forge1', 'forge2', 'forge3'],
     barracks: ['barracks1', 'barracks2', 'barracks3'],
     mill: ['mill1', 'mill2', 'mill3'],
     rubble: ['rubble'],
@@ -39,7 +48,9 @@ const SP = (function () {
   /* 분기 id → 스프라이트 이름 (분기마다 다른 그림) */
   const BRANCH = {
     flame: 'flame', sniper: 'sniper', heavy: 'heavy', spear: 'spear',
-    thorn: 'wall_thorn', light: 'wall_light', royal: 'mill_royal', supply: 'mill_supply'
+    thorn: 'wall_thorn', light: 'wall_light', royal: 'mill_royal', supply: 'mill_supply',
+    ice: 'ice', bolt: 'bolt', quake: 'quake', canister: 'canister',
+    warforge: 'warforge', sanctuary: 'sanctuary'
   };
 
   const IMG = {}, SIL = {}, RATIO = {};
@@ -89,8 +100,12 @@ const SP = (function () {
     if (BRANCH[name]) return BRANCH[name];
     if (SPEC[name] && name.indexOf('wall') === 0) return name;
     if (SPEC[name] && name.indexOf('tower') === 0) return name;
+    if (SPEC[name] && name.indexOf('arcane') === 0) return name;
+    if (SPEC[name] && name.indexOf('mortar') === 0) return name;
+    if (SPEC[name] && name.indexOf('forge') === 0) return name;
     if (name === 'flame' || name === 'sniper' || name === 'rubble' || name === 'castle' ||
-      name === 'heavy' || name === 'spear') return name;
+      name === 'heavy' || name === 'spear' || name === 'ice' || name === 'bolt' ||
+      name === 'quake' || name === 'canister' || name === 'warforge' || name === 'sanctuary') return name;
     const set = BY_TYPE[name];
     if (set) {
       const t = Math.max(1, Math.min(3, o.tier || 1));

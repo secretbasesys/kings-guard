@@ -5,7 +5,7 @@
 'use strict';
 
 const G = (function () {
-  const SAVE_RUN = 'kg_run_v2', SAVE_META = 'kg_meta_v1';
+  const SAVE_RUN = 'kg_run_v2', SAVE_META = 'kg_meta_v2', SAVE_META_OLD = 'kg_meta_v1';
 
   const S = {
     screen: 'title',
@@ -13,7 +13,7 @@ const G = (function () {
     isNight: false, blend: 0,
     gold: 80, weapon: 'sword', perks: {},
     leg: {}, mut: null, pending: 0, bossKilled: false, clearFame: 0,
-    castle: { hp: 260, max: 260, flash: 0 },
+    castle: { hp: 260, max: 260, flash: 0, lv: 1, cd: 0 },
     slots: [], hero: null, enemies: [], allies: [], shots: [], parts: [], texts: [], rings: [], slashes: [], coins: [],
     waves: [], waveIdx: 0, waveState: 'idle', waveTimer: 0, spawnQ: [], waveCount: 0,
     boss: null, bossIntro: 0,
@@ -41,7 +41,10 @@ const G = (function () {
   }
   function loadMeta() {
     try {
-      const m = JSON.parse(localStorage.getItem(SAVE_META) || 'null');
+      /* v1.5.0: 메타 저장이 kg_meta_v1 → kg_meta_v2 로 올라갔다. 옛 저장은 그대로 옮겨 온다(유산 100% 보존). */
+      let raw = localStorage.getItem(SAVE_META);
+      if (!raw) raw = localStorage.getItem(SAVE_META_OLD);
+      const m = JSON.parse(raw || 'null');
       if (m) {
         Object.assign(meta, m);
         meta.settings = Object.assign({ music: true, sfx: true }, m.settings || {});
@@ -74,11 +77,11 @@ const G = (function () {
     if (!S.slots.length) return;
     const data = {
       bf: S.bf, night: S.night, endless: S.endless, gold: S.gold, weapon: S.weapon,
-      perks: S.perks, castleHP: S.castle.hp, kills: S.kills, goldEarned: S.goldEarned,
+      perks: S.perks, castleHP: S.castle.hp, castleLv: S.castle.lv || 1, kills: S.kills, goldEarned: S.goldEarned,
       heroLv: S.hero ? S.hero.lv : 1, heroXp: S.hero ? S.hero.xp : 0,
       heroUp: S.hero ? S.hero.up : {}, awaken: S.hero ? !!S.hero.awaken : false,
       pending: S.pending, leg: S.leg, mut: S.mut ? S.mut.id : null,
-      buildings: S.slots.filter(s => s.b).map(s => ({ id: s.id, type: s.b.type, tier: s.b.tier, branch: s.b.branch }))
+      buildings: S.slots.filter(s => s.b).map(s => ({ id: s.id, type: s.b.type, tier: s.b.tier, branch: s.b.branch, rally: s.b.rally || null }))
     };
     try { localStorage.setItem(SAVE_RUN, JSON.stringify(data)); } catch (e) { }
   }
@@ -88,6 +91,8 @@ const G = (function () {
       if (!d) return false;
       newRun(d.bf, d.weapon, { keep: false });
       S.night = d.night; S.gold = d.gold; S.perks = d.perks || {};
+      S.castle.lv = Math.max(1, Math.min(3, d.castleLv || 1));
+      recalcMax();
       S.castle.hp = d.castleHP; S.kills = d.kills || 0; S.goldEarned = d.goldEarned || 0;
       S.endless = !!d.endless;
       S.pending = d.pending || 0;
@@ -112,6 +117,7 @@ const G = (function () {
           if (D.BUILD[x.type]) {
             s.b.tier = Math.max(1, Math.min(4, x.tier || 1));
             s.b.branch = (x.branch && D.BRANCH[x.branch]) ? x.branch : null;
+            s.b.rally = x.rally || null;
             refreshB(s.b);
           }
         }
@@ -146,6 +152,7 @@ const G = (function () {
     opt = opt || {};
     S.bf = bfId || 'plains';
     S.endless = S.bf === 'endless';
+    D.setField(S.bf);
     S.night = 1;
     S.leg = Object.assign({}, meta.legacy || {});
     S.mut = null; S.pending = 0; S.bossKilled = false; S.clearFame = 0;
@@ -154,7 +161,8 @@ const G = (function () {
     S.perks = {};
     S.kills = 0; S.nightKills = 0; S.nightGold = 0; S.goldEarned = 0;
     S.isNight = false; S.blend = 0; S.dead = false; S.nightWin = false;
-    S.enemies = []; S.allies = []; S.shots = []; S.parts = []; S.texts = []; S.rings = []; S.slashes = []; S.coins = [];
+    S.castle.lv = 1; S.castle.cd = 0;
+    S.enemies = []; S.allies = []; S.shots = []; S.parts = []; S.texts = []; S.rings = []; S.slashes = []; S.coins = []; S.zaps = [];
     S.waves = []; S.spawnQ = []; S.waveIdx = 0; S.waveState = 'idle'; S.waveCount = 0; S.boss = null;
     S.shake = 0; S.hitstop = 0; S.branchSlot = null; S.pendingSlot = null;
     buildSlots();
@@ -165,6 +173,7 @@ const G = (function () {
     S.hero.hp = S.hero.maxhp;
     S.coach = ''; S.coachT = 0;
     S.screen = 'day';
+    try { if (typeof R !== 'undefined' && R.onField) R.onField(); } catch (e) { }
     if (opt.keep !== false) saveRun();
     if (window.UI) UI.onState();
   }
@@ -172,15 +181,20 @@ const G = (function () {
   function buildSlots() {
     S.slots = [];
     const bf = bfDef();
-    const lanes = bf.lanes || ['n', 'e', 's', 'w'];
+    const paths = D.pathsOf(bf);
     (bf.slots || []).forEach((pt, i) => {
       const x = pt.x, y = pt.y, kind = D.SLOT_KIND[pt.k] ? pt.k : 'choke';
-      let best = lanes[0], bd = 1e9;
-      const ang = Math.atan2(y - D.CASTLE.y, x - D.CASTLE.x);
-      lanes.forEach(ln => {
-        const a = D.LANE[ln].a;
-        let d = Math.abs(((ang - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-        if (d < bd) { bd = d; best = ln; }
+      /* 가장 가까운 경로의 가장 가까운 구간을 그 자리의 길로 본다 */
+      let best = paths[0].id, bd = 1e9;
+      paths.forEach(p => {
+        for (let k = 1; k < p.pts.length; k++) {
+          const ax = p.pts[k - 1][0], ay = p.pts[k - 1][1], bx = p.pts[k][0], by = p.pts[k][1];
+          const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1;
+          let t = ((x - ax) * dx + (y - ay) * dy) / L;
+          t = Math.max(0, Math.min(1, t));
+          const d = Math.hypot(x - (ax + dx * t), y - (ay + dy * t));
+          if (d < bd) { bd = d; best = p.id; }
+        }
       });
       S.slots.push({
         id: bf.id + '-' + i, kind: kind, lane: best, x: x, y: y,
@@ -249,19 +263,43 @@ const G = (function () {
   }
 
   function recalcMax() {
-    const cm = S.perks.castle ? 30 : 0;
-    S.castle.max = 260 + cm + (leg('b_castle') ? 60 : 0);
+    const cs = D.castleStat(S.castle.lv || 1, S.perks, S.leg);
+    S.castle.max = cs.hp;
     if (S.hero) {
       S.hero.maxhp = heroMaxHp();
       S.hero.hp = Math.min(S.hero.hp, S.hero.maxhp);
     }
   }
 
+  function castleStatNow() {
+    return D.castleStat(S.castle.lv || 1, S.perks, S.leg);
+  }
+
+  /* 성채 업그레이드 (1→2→3): 최대 HP · 자체 화살 · 아침 금화 */
+  function upgradeCastle() {
+    const lv = S.castle.lv || 1;
+    if (lv >= 3) return false;
+    const cost = D.castleUpCost(lv);
+    if (S.gold < cost) { A.sfx('click'); return false; }
+    S.gold -= cost;
+    S.castle.lv = lv + 1;
+    recalcMax();
+    S.castle.hp = S.castle.max;
+    ach('castle' + (lv + 1));
+    A.sfx('upgrade');
+    burst(D.CASTLE.x, D.CASTLE.y - 40, 34, '#fff0b0', 150, 0.9, 4);
+    ring(D.CASTLE.x, D.CASTLE.y - 10, 20, 220, 0.8, '#ffe9a8');
+    pushText(D.CASTLE.x, D.CASTLE.y - 90, '성채 ' + (lv + 1) + '단계', '#ffe9a8', 1.8, true, 16);
+    saveRun();
+    if (window.UI) UI.onState();
+    return true;
+  }
+
   function place(slot, type) {
     const base = D.BUILD[type];
     const b = {
       type: type, tier: 1, branch: null, hp: base.maxhp[0], maxhp: base.maxhp[0],
-      cd: 0.6, x: slot.x, y: slot.y, slot: slot, born: S.t, lostTax: false, flash: 0
+      cd: 0.6, x: slot.x, y: slot.y, slot: slot, born: S.t, lostTax: false, flash: 0, rally: null
     };
     slot.b = b;
     return b;
@@ -291,8 +329,12 @@ const G = (function () {
     A.sfx('build');
     burst(slot.x, slot.y - 10, 18, '#ffe08a', 60, 0.5, 3);
     ring(slot.x, slot.y, 8, 70, 0.45, '#ffe9a8');
-    const ids = { wall: 'first_wall', tower: 'first_tower', barracks: 'first_barracks', mill: 'first_mill' };
+    const ids = { wall: 'first_wall', tower: 'first_tower', barracks: 'first_barracks', mill: 'first_mill', arcane: 'first_arcane', mortar: 'first_mortar', forge: 'first_forge' };
     ach(ids[type]);
+    /* 일곱 종류를 모두 세우면 */
+    const kinds = {};
+    S.slots.forEach(s => { if (s.b) kinds[s.b.type] = 1; });
+    if (Object.keys(kinds).length >= Object.keys(D.BUILD).length) ach('seven_kinds');
     /* 자리 성격에 맞는 건물을 세우면 배지·업적 */
     if (D.slotBonus(slot.kind, type)) {
       meta.kinds[slot.kind] = 1; saveMeta();
@@ -335,7 +377,12 @@ const G = (function () {
     const br = D.BRANCH[id];
     if (!br || br.of !== b.type || b.tier < 3) return false;
     b.branch = id;
-    const bAch = { flame: 'branch_flame', sniper: 'branch_sniper', heavy: 'branch_heavy', spear: 'branch_spear', thorn: 'branch_thorn', light: 'branch_light', royal: 'branch_royal', supply: 'branch_supply' };
+    const bAch = {
+      flame: 'branch_flame', sniper: 'branch_sniper', heavy: 'branch_heavy', spear: 'branch_spear',
+      thorn: 'branch_thorn', light: 'branch_light', royal: 'branch_royal', supply: 'branch_supply',
+      ice: 'branch_ice', bolt: 'branch_bolt', quake: 'branch_quake', canister: 'branch_canister',
+      warforge: 'branch_warforge', sanctuary: 'branch_sanctuary'
+    };
     if (bAch[id]) ach(bAch[id]);
     const st = D.bstat(b, S.perks, S.leg);
     b.maxhp = st.maxhp; b.hp = b.maxhp;
@@ -415,24 +462,28 @@ const G = (function () {
     if (window.UI) UI.onState();
   }
 
-  function spawnEnemy(type, lane, opts) {
+  function spawnEnemy(type, pathId, opts) {
     const def = D.ENEMY[type];
     if (!def) return null;
-    const a = D.LANE[lane].a;
-    const v = (typeof R !== 'undefined' && R.view) ? R.view() : { halfW: 450, halfH: 450 };
-    const R0 = D.laneSpawn(lane, v.halfW, v.halfH);
-    const spdMul = D.laneSpeedMul(R0) * (def.boss ? 0.92 : 1);
+    const paths = D.pathsOf(bfDef());
+    let path = null;
+    if (pathId) path = paths.find(p => p.id === pathId) || null;
+    if (!path) path = paths[Math.floor(Math.random() * paths.length)];
+    const pts = path.pts;
+    const a0 = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
+    const spdMul = D.pathSpeedMul(D.pathLen(pts)) * (def.boss ? 0.92 : 1);
     let hpMul = (S.endless ? 1 + (S.night - 1) * 0.13 : D.scaleFor(S.bf, S.night)) * (def.boss ? 1 : 1);
     if (mutIs('golden')) hpMul *= 1.15;
-    const pa = a + Math.PI / 2;
-    const jx = (Math.random() - 0.5) * 44, jy = (Math.random() - 0.5) * 44;
+    const pa = a0 + Math.PI / 2;
+    const jy = (Math.random() - 0.5) * 44, jx = (Math.random() - 0.5) * 40;
     const e = {
       type: type, def: def,
-      x: D.CASTLE.x + Math.cos(a) * (R0 + jx) + Math.cos(pa) * jy,
-      y: D.CASTLE.y + Math.sin(a) * (R0 + jx) + Math.sin(pa) * jy,
+      x: pts[0][0] + Math.cos(pa) * jy + Math.cos(a0) * jx,
+      y: pts[0][1] + Math.sin(pa) * jy + Math.sin(a0) * jx,
       hp: def.hp * hpMul, maxhp: def.hp * hpMul,
       spd: def.spd, spdMul: spdMul, dmg: def.dmg, cd: def.cd, atkCd: rnd(0.2, 0.8), r: def.r,
-      lane: lane, dir: Math.cos(a) > 0 ? -1 : 1, moving: true, phase: Math.random() * 6,
+      lane: path.id, path: pts, pi: 1,
+      dir: Math.cos(a0) > 0 ? 1 : -1, moving: true, phase: Math.random() * 6,
       flash: 0, slow: 0, burn: 0, burnT: 0, boss: !!def.boss, enraged: false,
       skillT: [3.2, 5.2, 8.4], state: 'walk', hold: false, ox: 0, oy: 0, healCd: 2
     };
@@ -452,12 +503,12 @@ const G = (function () {
     const w = S.waves[S.waveIdx] || [];
     S.spawnQ = [];
     let delay = 0;
-    const lanes = bfDef().lanes || ['n', 'e', 's', 'w'];
+    const paths = D.pathsOf(bfDef());
     w.forEach(group => {
       const n = group.boss ? group.n : Math.max(1, Math.round(group.n * D.SPAWN_MUL * (mutIs('twin') ? 1.6 : 1)));
       for (let i = 0; i < n; i++) {
-        const lane = lanes[Math.floor(Math.random() * lanes.length)];
-        S.spawnQ.push({ t: group.t, lane: lane, at: delay, boss: group.boss });
+        const path = paths[Math.floor(Math.random() * paths.length)];
+        S.spawnQ.push({ t: group.t, lane: path.id, at: delay, boss: group.boss });
         delay += group.boss ? 0.1 : 0.26;
       }
     });
@@ -780,6 +831,7 @@ const G = (function () {
   function updateEnemy(e, dt) {
     e.phase += dt;
     if (e.flash > 0) e.flash -= dt;
+    if (e.slowT > 0) e.slowT -= dt;
     if (e.stun > 0) {
       e.stun -= dt; e.moving = false;
       if (Math.random() < dt * 6) S.parts.push({ x: e.x + rnd(-8, 8), y: e.y - rnd(18, 30), vx: 0, vy: -18, life: 0.35, max: 0.35, c: '#ffe08a', s: 2, g: 0 });
@@ -801,11 +853,25 @@ const G = (function () {
     let tx = tgt.obj.x, ty = tgt.obj.y;
     if (tgt.kind === 'hero') { ty -= 10; }
     if (tgt.kind === 'castle') { ty -= 0; }
+    /* 성채로 갈 때는 경로를 따라간다 (성채가 정면이 아니어도 길이 이어진다) */
+    if (tgt.kind === 'castle' && e.path && e.pi < e.path.length) {
+      const wp = e.path[e.pi];
+      if (Math.hypot(wp[0] - e.x, wp[1] - e.y) < 30) {
+        e.pi++;
+        if (e.pi < e.path.length) { tx = e.path[e.pi][0]; ty = e.path[e.pi][1]; }
+      } else { tx = wp[0]; ty = wp[1]; }
+    }
     const dx = tx - e.x, dy = ty - e.y;
     const d = Math.hypot(dx, dy) || 1;
-    e.dir = dx >= 0 ? 1 : -1;
+    /* 공격 판정은 목표(성채·영웅·건물)까지의 실제 거리로 한다.
+       경로 웨이포인트까지의 거리로 재면 성채에서 멀리서 성을 때린다. */
+    const tdx = tgt.obj.x - e.x, tdy = tgt.obj.y + (tgt.kind === 'hero' ? -10 : 0) - e.y;
+    const dTgt = Math.hypot(tdx, tdy) || 1;
+    e.dir = (tgt.kind === 'castle' && dTgt > 40 ? dx : tdx) >= 0 ? 1 : -1;
 
     let slowMul = e.slow > 0 ? 0.6 : 1;
+    /* 마법탑 둔화 — e.slowT 가 남아 있는 동안 */
+    if (e.slowT > 0) { slowMul *= (1 - (e.slowAmt || 0)); }
     const nightSlow = S.perks.torch ? 0.92 : 1;
     /* 가시 성벽의 감속 오라 */
     const aur = S.auras;
@@ -823,14 +889,14 @@ const G = (function () {
 
     // 원거리 유닛: 사거리에서 멈추고 쏜다
     const ranged = e.def.range && (tgt.kind === 'castle' || tgt.kind === 'building' || tgt.kind === 'hero');
-    if (ranged && d < e.def.range && d > 60) {
+    if (ranged && dTgt < e.def.range && dTgt > 60) {
       e.moving = false;
       e.atkCd -= dt;
       if (e.atkCd <= 0) {
         e.atkCd = e.cd;
         const kind = e.def.ice ? 'ice' : (e.def.siege ? 'boulder' : 'arrow');
         S.shots.push({
-          x: e.x, y: e.y - 16, vx: dx / d, vy: dy / d, spd: kind === 'boulder' ? 260 : 400,
+          x: e.x, y: e.y - 16, vx: tdx / dTgt, vy: tdy / dTgt, spd: kind === 'boulder' ? 260 : 400,
           dmg: e.dmg, owner: 'enemy', kind: kind, life: 2.0, hit: [],
           color: kind === 'boulder' ? '#b9a68a' : (kind === 'ice' ? '#bfe6ff' : '#ffb08a'),
           len: 10, ice: !!e.def.ice
@@ -841,7 +907,7 @@ const G = (function () {
       if (e.def.healer) healNearby(e, dt);
       return;
     }
-    if (d > enemyAttackRange(e, tgt)) {
+    if (dTgt > enemyAttackRange(e, tgt)) {
       const sp = e.spd * (e.spdMul || 1) * slowMul * nightSlow * (e.enraged ? 1.4 : 1);
       e.x += (dx / d) * sp * dt;
       e.y += (dy / d) * sp * dt;
@@ -997,6 +1063,76 @@ const G = (function () {
     return true;
   }
 
+  /* ---------------- 성채 화살 · 대장간 오라 ---------------- */
+  function updateCastleTower(dt) {
+    if (!S.isNight) { S.castle.cd = 0; return; }
+    const cs = castleStatNow();
+    if (!cs.dmg) return;
+    S.castle.cd -= dt;
+    if (S.castle.cd > 0) return;
+    const t = nearestEnemy(D.CASTLE.x, D.CASTLE.y - 40, cs.range);
+    if (!t) return;
+    S.castle.cd = cs.cd;
+    const a = Math.atan2(t.y - 10 - (D.CASTLE.y - 70), t.x - D.CASTLE.x);
+    S.shots.push({
+      x: D.CASTLE.x, y: D.CASTLE.y - 70, vx: Math.cos(a), vy: Math.sin(a), spd: 560, dmg: cs.dmg,
+      owner: 'tower', kind: 'arrow', life: cs.range / 560, hit: [], pierce: 0, color: '#ffe9a8', len: 12
+    });
+    A.sfx('arrow');
+  }
+
+  function forgeBoost(x, y) {
+    const out = { dmg: 0, haste: 0, heroDmg: 0, heal: 0 };
+    const f = S.forgeAura;
+    if (!f || !f.length) return out;
+    for (let i = 0; i < f.length; i++) {
+      const a = f[i];
+      if ((x - a.x) * (x - a.x) + (y - a.y) * (y - a.y) > a.r * a.r) continue;
+      if (a.dmg > out.dmg) out.dmg = a.dmg;
+      if (a.haste > out.haste) out.haste = a.haste;
+      if (a.heroDmg > out.heroDmg) out.heroDmg = a.heroDmg;
+      if (a.heal > out.heal) out.heal = a.heal;
+    }
+    return out;
+  }
+
+  function updateForgeAura(dt) {
+    const list = [];
+    for (let i = 0; i < S.slots.length; i++) {
+      const b = S.slots[i].b;
+      if (!b || b.ruined || b.type !== 'forge') continue;
+      const st = D.bstat(b, S.perks, S.leg);
+      list.push({
+        x: b.x, y: b.y, r: st.auraR || 240, dmg: st.auraDmg || 0, haste: st.auraHaste || 0,
+        heroDmg: st.heroDmg || 0, guardBoost: st.guardBoost || 0, heal: st.auraHeal || 0
+      });
+    }
+    S.forgeAura = list;
+    /* 치유의 성소: 1초마다 곁의 건물·성벽·수비병·영웅 회복 */
+    if (!list.some(a => a.heal > 0)) return;
+    S.sanctT = (S.sanctT || 0) + dt;
+    if (S.sanctT < 1) return;
+    S.sanctT = 0;
+    list.forEach(a => {
+      if (!a.heal) return;
+      S.slots.forEach(s => {
+        const o = s.b;
+        if (!o || o.ruined) return;
+        if (Math.hypot(o.x - a.x, o.y - a.y) > a.r) return;
+        const ost = D.bstat(o, S.perks, S.leg);
+        if (o.hp < ost.maxhp) {
+          o.hp = Math.min(ost.maxhp, o.hp + a.heal);
+          if (Math.random() < 0.25) S.parts.push({ x: o.x + rnd(-10, 10), y: o.y - rnd(10, 30), vx: 0, vy: -22, life: 0.6, max: 0.6, c: '#b8ffcf', s: 2, g: 0 });
+        }
+      });
+      S.allies.forEach(al => {
+        if (al.hp < al.maxhp && Math.hypot(al.x - a.x, al.y - a.y) <= a.r) al.hp = Math.min(al.maxhp, al.hp + a.heal);
+      });
+      const h = S.hero;
+      if (h && !h.dead && Math.hypot(h.x - a.x, h.y - a.y) <= a.r) h.hp = Math.min(h.maxhp, h.hp + a.heal * 0.7);
+    });
+  }
+
   /* ---------------- 아군 ---------------- */
   function updateAlly(a, dt) {
     if (a.flash > 0) a.flash -= dt;
@@ -1015,7 +1151,8 @@ const G = (function () {
         if (a.atkCd <= 0) {
           a.atkCd = a.cd;
           a.atk = 1;
-          hurtEnemy(t, a.dmg, t.x - a.x, t.y - a.y, { kb: 60, color: '#dff0ff' });
+          const boost = forgeBoost(a.x, a.y);
+          hurtEnemy(t, a.dmg * (1 + boost.dmg + (boost.guardBoost || 0)), t.x - a.x, t.y - a.y, { kb: 60, color: '#dff0ff' });
           A.sfx('hit');
         }
       }
@@ -1028,15 +1165,25 @@ const G = (function () {
     if (a.atk > 0) a.atk -= dt * 3.2;
   }
 
+  function guardHome(b) {
+    const dx = b.x - D.CASTLE.x, dy = b.y - D.CASTLE.y;
+    const m = Math.hypot(dx, dy) || 1;
+    const r = b.rally || 'hold';
+    if (r === 'fwd') return { x: b.x + (dx / m) * 82, y: b.y + (dy / m) * 82 };
+    if (r === 'back') return { x: b.x - (dx / m) * 68, y: b.y - (dy / m) * 68 };
+    return { x: b.x, y: b.y };
+  }
+
   function spawnGuard(b) {
     const st = D.bstat(b, S.perks, S.leg);
     const n = st.guards;
+    const home = guardHome(b);
     for (let i = 0; i < n; i++) {
       const ang = Math.random() * 6.283;
       S.allies.push({
-        x: b.x + Math.cos(ang) * 40, y: b.y + Math.sin(ang) * 40,
+        x: home.x + Math.cos(ang) * 40, y: home.y + Math.sin(ang) * 40,
         hp: st.guardHp, maxhp: st.guardHp, dmg: st.guardDmg, cd: st.guardCd, atkCd: rnd(0, 0.6),
-        spd: st.guardSpd, r: st.guardR, home: { x: b.x, y: b.y },
+        spd: st.guardSpd, r: st.guardR, home: home, bid: b.slot ? b.slot.id : null,
         variant: b.branch || null, hits: st.hits || 1, phase: Math.random() * 6, dir: 1,
         moving: false, atk: 0, flash: 0, dead: false, born: S.t
       });
@@ -1049,19 +1196,34 @@ const G = (function () {
       const b = s.b;
       if (!b || b.type !== 'barracks' || b.ruined) return;
       const st = D.bstat(b, S.perks, S.leg);
-      const mine = S.allies.filter(a => a.home.x === b.x && a.home.y === b.y && !a.dead);
+      const home = guardHome(b);
+      const mine = S.allies.filter(a => a.bid === s.id && !a.dead);
       if (mine.length < st.guards) {
         const ang = Math.random() * 6.283;
         S.allies.push({
-          x: b.x + Math.cos(ang) * 34, y: b.y + Math.sin(ang) * 34,
+          x: home.x + Math.cos(ang) * 34, y: home.y + Math.sin(ang) * 34,
           hp: st.guardHp, maxhp: st.guardHp, dmg: st.guardDmg, cd: st.guardCd, atkCd: 0.4,
-          spd: st.guardSpd, r: st.guardR, home: { x: b.x, y: b.y },
+          spd: st.guardSpd, r: st.guardR, home: home, bid: s.id,
           variant: b.branch || null, hits: st.hits || 1, phase: Math.random() * 6, dir: 1,
           moving: false, atk: 0, flash: 0, dead: false, born: S.t
         });
         ring(b.x, b.y, 8, 44, 0.4, '#cfe8ff');
       }
+      /* 집결 지점이 바뀌었으면 기존 수비병의 자리도 옮긴다 */
+      mine.forEach(a => {
+        if (Math.hypot(a.home.x - home.x, a.home.y - home.y) > 8) a.home = home;
+      });
     });
+  }
+
+  function setRally(slotId, mode) {
+    const slot = S.slots.find(s => s.id === slotId);
+    if (!slot || !slot.b || slot.b.type !== 'barracks') return false;
+    slot.b.rally = mode;
+    S.allies.forEach(a => { if (a.bid === slotId) a.home = guardHome(slot.b); });
+    A.sfx('click');
+    saveRun();
+    return true;
   }
 
   /* ---------------- 발사체 ---------------- */
@@ -1078,14 +1240,22 @@ const G = (function () {
           const rr = (p.wide || 10) + e.r;
           if ((e.x - p.x) * (e.x - p.x) + (e.y - 10 - p.y) * (e.y - 10 - p.y) < rr * rr) {
             p.hit.push(e);
-            hurtEnemy(e, p.dmg, p.vx, p.vy, { kb: 40, color: p.color });
+            hurtEnemy(e, p.dmg, p.vx, p.vy, { kb: p.kb || 40, color: p.color });
+            if (p.slow) { e.slowAmt = Math.max(e.slowAmt || 0, p.slow); e.slowT = Math.max(e.slowT || 0, p.slowT || 1.5); }
+            if (p.freeze) { e.stun = Math.max(e.stun || 0, p.freeze); }
+            if (p.stun) { e.stun = Math.max(e.stun || 0, p.stun); }
+            if (p.chain) chainBolt(e, p, p.hit.length);
             if (p.splash) {
               S.enemies.slice().forEach(o => {
-                if (o !== e && dist(o, e) < p.splash) hurtEnemy(o, p.dmg * 0.6, o.x - e.x, o.y - e.y, { kb: 40, color: '#ff9a4a' });
+                if (o !== e && dist(o, e) < p.splash) {
+                  hurtEnemy(o, p.dmg * 0.6, o.x - e.x, o.y - e.y, { kb: p.kb || 40, color: '#ff9a4a' });
+                  if (p.slow) { o.slowAmt = Math.max(o.slowAmt || 0, p.slow); o.slowT = Math.max(o.slowT || 0, p.slowT || 1.5); }
+                  if (p.freeze) o.stun = Math.max(o.stun || 0, p.freeze);
+                }
               });
               if (p.burn) { e.burn = p.burn; e.burnT = 3; }
-              ring(e.x, e.y, 6, p.splash, 0.35, '#ffb060');
-              burst(e.x, e.y - 10, 8, '#ffb060', 90, 0.4, 3);
+              ring(e.x, e.y, 6, p.splash, 0.35, p.color || '#ffb060');
+              burst(e.x, e.y - 10, 8, p.color || '#ffb060', 90, 0.4, 3);
               A.sfx('boom');
             }
             if (p.hit.length > (p.pierce || 0)) { p.life = 0; break; }
@@ -1119,6 +1289,49 @@ const G = (function () {
     }
   }
 
+  /* 번개탑 연쇄: 첫 적에서 가까운 적으로 튄다 */
+  function chainBolt(from, p, hitCount) {
+    let src = from;
+    const maxHops = Math.max(0, (p.chain || 0) - 1);
+    let hops = 0;
+    const seen = p.hit.slice();
+    while (hops < maxHops) {
+      let best = null, bd = 1e9;
+      S.enemies.forEach(o => {
+        if (o.dead || seen.indexOf(o) >= 0) return;
+        const d = Math.hypot(o.x - src.x, o.y - src.y);
+        if (d < (p.chainR || 150) && d < bd) { bd = d; best = o; }
+      });
+      if (!best) break;
+      seen.push(best); p.hit.push(best);
+      zap(src.x, src.y - 12, best.x, best.y - 12, '#e6dcff');
+      hurtEnemy(best, p.dmg * (p.chainMul || 0.75), best.x - src.x, best.y - src.y, { kb: 10, color: '#d8d0ff' });
+      src = best; hops++;
+    }
+  }
+
+  function zap(x1, y1, x2, y2, c) {
+    if (!S.zaps) S.zaps = [];
+    S.zaps.push({ x1: x1, y1: y1, x2: x2, y2: y2, life: 0.16, max: 0.16, c: c || '#e6dcff' });
+  }
+
+  /* 박격포 탄 — 적을 맞히지 못하면 사거리 끝에서 터진다 */
+  function shellBurst(p) {
+    if (p.burst || (p.hit && p.hit.length)) return;
+    p.burst = true;
+    ring(p.x, p.y, 8, p.splash || 70, 0.4, '#ffcf8a');
+    burst(p.x, p.y, 14, '#d9b06a', 120, 0.5, 3);
+    S.shake = Math.max(S.shake, 0.22);
+    A.sfx('boom');
+    S.enemies.slice().forEach(o => {
+      const d = Math.hypot(o.x - p.x, o.y - (p.y + 10));
+      if (d < (p.splash || 70) + o.r) {
+        hurtEnemy(o, p.dmg * (d < 30 ? 1 : 0.7), o.x - p.x, o.y - p.y, { kb: p.kb || 40, color: '#ffcf8a' });
+        if (p.stun) o.stun = Math.max(o.stun || 0, p.stun);
+      }
+    });
+  }
+
   /* ---------------- 건물 사격 ---------------- */
   function updateBuilding(b, dt) {
     if (b.flash > 0) b.flash -= dt;
@@ -1142,8 +1355,8 @@ const G = (function () {
         }
       }
     }
-    if (b.type !== 'tower') return;
-    /* 군수 풍차 보급: 곁의 탑·병영 공격 속도 */
+    if (!D.SHOOTERS[b.type]) return;
+    /* 군수 풍차 · 대장간 보급: 곁의 탑 공격 속도 */
     let haste = 1;
     const aur = S.auras;
     if (aur && aur.haste.length) {
@@ -1152,6 +1365,8 @@ const G = (function () {
         if ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) < a.r * a.r) { haste += a.amt; break; }
       }
     }
+    const boost = forgeBoost(b.x, b.y);
+    haste += boost.haste;
     b.cd -= dt * haste;
     if (b.cd > 0) return;
     const range = st.range * (mutIs('fog') ? 0.85 : 1);
@@ -1159,14 +1374,39 @@ const G = (function () {
     if (!t) return;
     b.cd = st.cd;
     const a = Math.atan2(t.y - 10 - (b.y - 30), t.x - b.x);
-    S.shots.push({
-      x: b.x, y: b.y - 30, vx: Math.cos(a), vy: Math.sin(a), spd: 520, dmg: st.dmg,
-      owner: 'tower', kind: b.branch === 'flame' ? 'flame' : 'arrow',
-      life: range / 520, hit: [], pierce: st.pierce || 0, color: b.branch === 'flame' ? '#ffb060' : '#e8f6ff',
-      len: 10, splash: st.splash || 0, burn: st.burn || 0
-    });
-    A.sfx('arrow');
-    if (b.branch === 'sniper') A.sfx('crit');
+    const dmg = st.dmg * (1 + boost.dmg);
+    if (b.type === 'mortar') {
+      const pellets = st.pellets || 0;
+      const shots = pellets ? pellets : 1;
+      for (let i = 0; i < shots; i++) {
+        const off = pellets ? (i - (shots - 1) / 2) * 0.16 : 0;
+        S.shots.push({
+          x: b.x, y: b.y - 34, vx: Math.cos(a + off), vy: Math.sin(a + off), spd: 300, dmg: dmg,
+          owner: 'tower', kind: 'shell', life: (range + 60) / 300, hit: [], pierce: 0,
+          color: '#d9b06a', len: 12,
+          splash: st.splash, kb: st.kb, stun: st.stun, lob: 1, total: (range + 60) / 300
+        });
+      }
+      A.sfx('boom');
+    } else if (b.type === 'arcane') {
+      S.shots.push({
+        x: b.x, y: b.y - 34, vx: Math.cos(a), vy: Math.sin(a), spd: 430, dmg: dmg,
+        owner: 'tower', kind: b.branch === 'bolt' ? 'bolt' : 'arcane', life: (range + 40) / 430,
+        hit: [], pierce: 0, color: b.branch === 'ice' ? '#bfe6ff' : (b.branch === 'bolt' ? '#d8d0ff' : '#b9a0ff'),
+        len: 9, splash: st.splash || 0, slow: st.slow, slowT: st.slowT, freeze: st.freeze || 0,
+        chain: st.chain || 0, chainR: st.chainR, chainMul: st.chainMul
+      });
+      A.sfx('skill');
+    } else {
+      S.shots.push({
+        x: b.x, y: b.y - 30, vx: Math.cos(a), vy: Math.sin(a), spd: 520, dmg: dmg,
+        owner: 'tower', kind: b.branch === 'flame' ? 'flame' : 'arrow',
+        life: range / 520, hit: [], pierce: st.pierce || 0, color: b.branch === 'flame' ? '#ffb060' : '#e8f6ff',
+        len: 10, splash: st.splash || 0, burn: st.burn || 0
+      });
+      A.sfx('arrow');
+      if (b.branch === 'sniper') A.sfx('crit');
+    }
   }
 
   /* ---------------- 밤 진행 ---------------- */
@@ -1206,14 +1446,16 @@ const G = (function () {
     A.setMood('day');
     A.sfx('dawn');
     const base = 20 + (S.perks.granary ? 10 : 0) + (leg('e_dawn') ? 15 : 0) + (leg('e_dawn2') ? 15 : 0);
+    const csNow = castleStatNow();
+    const castleGold = csNow.gold || 0;
     let tax = 0;
     S.slots.forEach(s => {
       if (s.b && s.b.type === 'mill' && !s.b.lostTax && !s.b.ruined) tax += Math.round(D.bstat(s.b, S.perks, S.leg).tax);
     });
     const kills = Math.round(S.nightGold);
-    const total = kills + tax + base;
-    S.gold += tax + base;
-    S.goldEarned += tax + base;
+    const total = kills + tax + base + castleGold;
+    S.gold += tax + base + castleGold;
+    S.goldEarned += tax + base + castleGold;
     // 건물 무료 복구
     S.slots.forEach(s => {
       if (s.b) { const st = D.bstat(s.b, S.perks, S.leg); s.b.maxhp = st.maxhp; s.b.hp = st.maxhp; s.b.lostTax = false; s.b.ruined = false; }
@@ -1239,7 +1481,7 @@ const G = (function () {
         S.coins.push({ x: s.b.x, y: s.b.y - 20, vx: rnd(-70, 70), vy: rnd(-190, -90), life: 1.1, g: 300, delay: i * 0.05 });
       }
     });
-    S.lastSettle = { kills: kills, tax: tax, base: base, total: total, night: S.night, fame: fame, lv: S.hero.lv };
+    S.lastSettle = { kills: kills, tax: tax, base: base, castle: castleGold, total: total, night: S.night, fame: fame, lv: S.hero.lv };
     const lastNight = !S.endless && S.night >= bfDef().nights;
     if (lastNight) {
       meta.cleared[S.bf] = Math.max(meta.cleared[S.bf] || 0, S.night);
@@ -1299,7 +1541,7 @@ const G = (function () {
   function retryNight() {
     S.dead = false;
     S.isNight = false; S.blend = 0; S.mut = null;
-    S.enemies = []; S.allies = []; S.shots = []; S.spawnQ = []; S.waves = []; S.boss = null;
+    S.enemies = []; S.allies = []; S.shots = []; S.spawnQ = []; S.waves = []; S.boss = null; S.zaps = [];
     S.castle.hp = S.castle.max;
     /* 영웅의 경험·레벨·강화는 유지한다 (판 안에서 쌓은 것) */
     const h = S.hero || makeHero();
@@ -1448,6 +1690,8 @@ const G = (function () {
 
     // 건물
     for (let i = 0; i < S.slots.length; i++) if (S.slots[i].b) updateBuilding(S.slots[i].b, dt);
+    updateCastleTower(dt);
+    updateForgeAura(dt);
 
     // 적
     for (let i = S.enemies.length - 1; i >= 0; i--) {
@@ -1478,7 +1722,16 @@ const G = (function () {
     for (let i = S.shots.length - 1; i >= 0; i--) {
       const p = S.shots[i];
       updateShot(p, dt);
-      if (p.life <= 0) S.shots.splice(i, 1);
+      if (p.life <= 0) {
+        if (p.kind === 'shell') shellBurst(p);
+        S.shots.splice(i, 1);
+      }
+    }
+    if (S.zaps) {
+      for (let i = S.zaps.length - 1; i >= 0; i--) {
+        S.zaps[i].life -= dt;
+        if (S.zaps[i].life <= 0) S.zaps.splice(i, 1);
+      }
     }
 
     // 이펙트
@@ -1537,6 +1790,8 @@ const G = (function () {
       enemies: S.enemies.length, allies: S.allies.length,
       kills: S.kills, nightKills: S.nightKills, weapons: S.weapon,
       slots: (S.slots||[]).map(s => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, type: s.b ? s.b.type : null, tier: s.b ? s.b.tier : 0, branch: s.b ? s.b.branch : null, hp: s.b ? s.b.hp : 0 })),
+      castleLv: S.castle.lv || 1,
+      castleStat: castleStatNow(),
       wave: { idx: S.waveIdx, total: S.waveCount, state: S.waveState },
       boss: S.boss ? { id: S.boss.type, hp: S.boss.hp, max: S.boss.maxhp } : null,
       perks: Object.keys(S.perks), settle: S.lastSettle,
@@ -1554,6 +1809,7 @@ const G = (function () {
     nextNight: nextNight, retryNight: retryNight, perkChoices: perkChoices, takePerk: takePerk,
     heroChoices: heroChoices, takeHeroUp: takeHeroUp, legacyUnlock: legacyUnlock,
     skillCdMax: skillCdMax, heroMaxHp: heroMaxHp, heroMods: heroMods,
+    upgradeCastle: upgradeCastle, castleStatNow: castleStatNow, setRally: setRally, guardHome: guardHome,
     update: update, qaState: qaState, ach: ach, castlePt: castlePt, ring: ring,
     D: D
   };

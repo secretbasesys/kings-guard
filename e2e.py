@@ -151,7 +151,7 @@ def play_viewport(browser, w, h, tag, touch=False):
     pg.screenshot(path=f"{SHOTS}/e2e_{tag}_04_day.png")
 
     # 2) 낮: 실제 탭으로 8칸 전부 건설 (종류 순환)
-    kinds = ["wall", "tower", "barracks", "mill", "tower", "mill", "barracks", "tower"]
+    kinds = ["wall", "tower", "arcane", "mortar", "barracks", "mill", "forge"]
     built = []
     for i, slot in enumerate(st["slots"]):
         kind = kinds[i % len(kinds)]
@@ -162,7 +162,7 @@ def play_viewport(browser, w, h, tag, touch=False):
             continue
         if i == 0:
             pg.screenshot(path=f"{SHOTS}/e2e_{tag}_05_buildsheet.png")
-        order = {"wall": 1, "tower": 2, "barracks": 3, "mill": 4}
+        order = {"wall": 1, "tower": 2, "arcane": 3, "mortar": 4, "barracks": 5, "mill": 6, "forge": 7}
         pg.click(f"#buildGrid .build-card:nth-child({order[kind]})")
         pg.wait_for_timeout(180)
         built.append((slot["id"], kind))
@@ -246,10 +246,25 @@ def play_viewport(browser, w, h, tag, touch=False):
             res["steps"]["upgraded_tier"] = up["tier"] if up else None
             pg.screenshot(path=f"{SHOTS}/e2e_{tag}_10_upgrade.png")
 
+        # 5-2) 성채를 직접 눌러 업그레이드 (실터치)
+        st3 = state(pg)
+        pg.evaluate("KG.debug.gold(400)")
+        cstat = pg.evaluate("({...D.CASTLE})")
+        tap_world(pg, cstat["x"], cstat["y"] - 24)
+        cvis = pg.evaluate("!document.getElementById('sheetCastle').classList.contains('hidden')")
+        res["steps"]["castle_sheet"] = cvis
+        if cvis:
+            lv0 = state(pg)["castleLv"]
+            pg.click("#btnCastleUp")
+            pg.wait_for_timeout(320)
+            res["steps"]["castle_lv"] = [lv0, state(pg)["castleLv"]]
+            pg.screenshot(path=f"{SHOTS}/e2e_{tag}_10b_castle.png")
+            pg.evaluate("document.getElementById('shade').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))")
+
     # 6) 보스 밤 → 업적 토스트 + 보스 HP 바 동시 표시 검사
     pg.evaluate("KG.debug.jump('plains',5); KG.debug.gold(3000)")
-    pg.evaluate("""()=>{const t=['wall','tower','barracks','mill','tower','mill','tower','barracks'];
-      G.S.slots.forEach((s,i)=>KG.debug.build(s.id,t[i%8]));
+    pg.evaluate("""()=>{const t=['tower','arcane','mortar','wall','barracks','mill','forge'];
+      G.S.slots.forEach((s,i)=>KG.debug.build(s.id,t[i%t.length]));
       G.S.slots.forEach(s=>{if(s.b){while(G.upgrade(s.id)){}}});return 1}""")
     pg.click("#btnNight"); pg.wait_for_timeout(1200)
     boss = None
@@ -285,8 +300,8 @@ def play_viewport(browser, w, h, tag, touch=False):
 
     # 7) 성능 · 오버플로 · 콘솔
     pg.evaluate("KG.debug.jump('plains',4); KG.debug.gold(2000)")
-    pg.evaluate("""()=>{const t=['tower','tower','barracks','mill','tower','mill','tower','barracks'];
-      G.S.slots.forEach((s,i)=>KG.debug.build(s.id,t[i%8]));return 1}""")
+    pg.evaluate("""()=>{const t=['tower','arcane','mortar','wall','barracks','mill','forge'];
+      G.S.slots.forEach((s,i)=>KG.debug.build(s.id,t[i%t.length]));return 1}""")
     pg.click("#btnNight")
     pg.wait_for_timeout(6000)
     fps = pg.evaluate("KG.debug.fps()")
@@ -304,8 +319,12 @@ def main():
         b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox", "--allow-file-access-from-files",
                                                              "--autoplay-policy=no-user-gesture-required"])
         results = []
-        for w, h, tag, touch in [(390, 844, "390x844", True), (360, 640, "360x640", True),
-                                 (1280, 800, "1280x800", False), (844, 390, "844x390", True)]:
+        VPS = [(390, 844, "390x844", True), (360, 640, "360x640", True),
+               (1280, 800, "1280x800", False), (844, 390, "844x390", True)]
+        only = os.environ.get("VPSET", "")
+        if only:
+            VPS = [v for v in VPS if v[2] in only.split(",")]
+        for w, h, tag, touch in VPS:
             log("=====", tag)
             r = play_viewport(b, w, h, tag, touch)
             log(json.dumps({k: v for k, v in r.items() if k != "overflow"}, ensure_ascii=False))

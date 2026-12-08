@@ -118,6 +118,21 @@
         return G.qaState();
       },
       spawn: function (t, lane, n) { var out = []; for (var i = 0; i < (n || 1); i++) out.push(G.spawnEnemy(t, lane || 'n')); return out.length; },
+      castle: function () { var r = G.upgradeCastle(); UI.onState(); return r; },
+      castleStat: function () { return G.castleStatNow(); },
+      rally: function (id, m) { var r = G.setRally(id, m); UI.onState(); return r; },
+      buildAll: function (tier, branch) {
+        var types = Object.keys(D.BUILD), out = [];
+        G.S.gold = 99999;
+        for (var i = 0; i < G.S.slots.length && i < types.length; i++) {
+          G.build(G.S.slots[i].id, types[i]);
+          if (tier) { for (var t = 1; t < tier; t++) G.upgrade(G.S.slots[i].id); }
+          if (branch && D.BUILD[types[i]] && branch[types[i]]) G.branch(G.S.slots[i].id, branch[types[i]]);
+          out.push(types[i]);
+        }
+        UI.onState();
+        return out;
+      },
       fps: function () { return R.fps; },
       perf: function () {
         return { fps: R.fps, enemies: G.S.enemies.length, parts: G.S.parts.length, scale: R.scale };
