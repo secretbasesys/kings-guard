@@ -1337,14 +1337,14 @@ const D = {
       id: 'plains', name: '에메랄드 평원', en: 'Emerald Plains', art: 'bf1', accent: '#63e08c',
       nights: 5,
       castle: { x: 500, y: 800, r: 126 },
-      view: { x: 500, y: 540 },
+      view: { x: 500, y: 525 },
       paths: [
         { id: 'nw', name: '서북 길', pts: [[-120, 60], [330, 175], [420, 370], [500, 560], [500, 780]] },
         { id: 'ne', name: '동북 길', pts: [[1120, 60], [670, 175], [580, 370], [500, 560], [500, 780]] }
       ],
       slots: [
-        { x: 330, y: 185, k: 'choke' },   // 서북 1선 길목
-        { x: 670, y: 185, k: 'choke' },   // 동북 1선 길목
+        { x: 330, y: 200, k: 'choke' },   // 서북 1선 길목
+        { x: 670, y: 200, k: 'choke' },   // 동북 1선 길목
         { x: 500, y: 290, k: 'high' },    // 두 길이 마주보는 합류 고지
         { x: 240, y: 455, k: 'high' },    // 합류 킬존 서언덕
         { x: 760, y: 455, k: 'high' },    // 합류 킬존 동언덕
@@ -1361,7 +1361,7 @@ const D = {
       id: 'bridges', name: '쌍둥이 다리', en: 'Twin Bridges', art: 'bf2', accent: '#7fd2ff',
       nights: 6,
       castle: { x: 500, y: 500, r: 128 },
-      view: { x: 500, y: 500 },
+      view: { x: 500, y: 470 },
       paths: [
         { id: 'w', name: '서쪽 다리', pts: [[-140, 500], [175, 500], [390, 505], [500, 512]] },
         { id: 'e', name: '동쪽 다리', pts: [[1140, 500], [825, 500], [610, 505], [500, 512]] },
@@ -1387,7 +1387,7 @@ const D = {
       id: 'fortress', name: '붉은 요새', en: 'Crimson Keep', art: 'bf3', accent: '#ff7a5c',
       nights: 7,
       castle: { x: 205, y: 500, r: 118 },
-      view: { x: 440, y: 500 },
+      view: { x: 440, y: 470 },
       paths: [
         { id: 's', name: '동쪽 산길', pts: [[900, -140], [862, 120], [640, 150], [618, 360], [832, 418], [820, 640], [600, 700], [420, 740], [300, 620], [240, 520]] },
         { id: 'b', name: '남쪽 우회로', pts: [[1150, 900], [820, 880], [600, 830], [420, 800], [320, 690], [250, 560]] }
@@ -1412,7 +1412,7 @@ const D = {
       id: 'frost', name: '서리 협곡', en: 'Frost Hollow', art: 'bf4', accent: '#a9e2ff',
       nights: 7,
       castle: { x: 500, y: 520, r: 126 },
-      view: { x: 500, y: 500 },
+      view: { x: 500, y: 470 },
       paths: [
         { id: 'n', name: '북쪽 협곡', pts: [[430, -140], [430, 110], [490, 300], [500, 500]] },
         { id: 'e', name: '동쪽 협곡', pts: [[1140, 420], [860, 430], [770, 620], [620, 660], [520, 580]] },
@@ -1425,9 +1425,9 @@ const D = {
         { x: 850, y: 330, k: 'choke' },   // 동쪽 협곡 입구
         { x: 150, y: 400, k: 'high' },    // 얼어붙은 호숫가
         { x: 850, y: 620, k: 'high' },
-        { x: 300, y: 720, k: 'choke' },   // 남문 이중 병목 (바깥)
-        { x: 700, y: 720, k: 'choke' },
-        { x: 500, y: 700, k: 'choke' },   // 남문 이중 병목 (안)
+        { x: 280, y: 720, k: 'choke' },   // 남문 이중 병목 (바깥)
+        { x: 720, y: 720, k: 'choke' },
+        { x: 500, y: 760, k: 'choke' },   // 남문 이중 병목 (안)
         { x: 200, y: 860, k: 'fertile' },
         { x: 800, y: 860, k: 'fertile' },
         { x: 150, y: 620, k: 'choke' }
@@ -1883,22 +1883,22 @@ D.SPAWN_MUL = 1.22;
 const SP = (function () {
   /* 아트 단위 폭 (높이는 이미지 비율로 자동) */
   const SPEC = {
-    castle: { w: 54 },
-    wall1: { w: 38 }, wall2: { w: 38 }, wall3: { w: 38 },
-    wall_thorn: { w: 38 }, wall_light: { w: 38 },
-    tower1: { w: 30 }, tower2: { w: 30 }, tower3: { w: 28 },
-    flame: { w: 30 }, sniper: { w: 27 },
-    barracks1: { w: 33 }, barracks2: { w: 33 }, barracks3: { w: 33 },
-    heavy: { w: 33 }, spear: { w: 33 },
-    arcane1: { w: 28 }, arcane2: { w: 28 }, arcane3: { w: 28 },
-    ice: { w: 28 }, bolt: { w: 27 },
-    mortar1: { w: 34 }, mortar2: { w: 34 }, mortar3: { w: 34 },
-    quake: { w: 34 }, canister: { w: 34 },
-    forge1: { w: 32 }, forge2: { w: 32 }, forge3: { w: 32 },
-    warforge: { w: 33 }, sanctuary: { w: 32 },
-    mill1: { w: 34 }, mill2: { w: 34 }, mill3: { w: 34 },
-    mill_royal: { w: 34 }, mill_supply: { w: 34 },
-    rubble: { w: 34 },
+    castle: { w: 52 },
+    wall1: { w: 33 }, wall2: { w: 33 }, wall3: { w: 33 },
+    wall_thorn: { w: 33 }, wall_light: { w: 33 },
+    tower1: { w: 26 }, tower2: { w: 26 }, tower3: { w: 25 },
+    flame: { w: 26 }, sniper: { w: 24 },
+    barracks1: { w: 29 }, barracks2: { w: 29 }, barracks3: { w: 29 },
+    heavy: { w: 29 }, spear: { w: 29 },
+    arcane1: { w: 24 }, arcane2: { w: 24 }, arcane3: { w: 24 },
+    ice: { w: 24 }, bolt: { w: 23 },
+    mortar1: { w: 29 }, mortar2: { w: 29 }, mortar3: { w: 29 },
+    quake: { w: 29 }, canister: { w: 29 },
+    forge1: { w: 27 }, forge2: { w: 27 }, forge3: { w: 27 },
+    warforge: { w: 28 }, sanctuary: { w: 27 },
+    mill1: { w: 29 }, mill2: { w: 29 }, mill3: { w: 29 },
+    mill_royal: { w: 29 }, mill_supply: { w: 29 },
+    rubble: { w: 30 },
     hero_sword: { w: 24 }, hero_great: { w: 25 }, hero_bow: { w: 24 },
     hero_dagger: { w: 24 }, hero_hammer: { w: 25 },
     guard: { w: 22 }, guard_heavy: { w: 24 },
