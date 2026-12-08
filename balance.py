@@ -25,25 +25,56 @@ LEG = {
 BUILD_JS = """
 (() => {
   const S = G.S;
-  const pri = ['tower','mill','barracks','wall','tower','wall','barracks','tower'];
-  const order = S.slots.map(s => s.id);
+  // v1.4.0: 자리 성격에 맞춰 짓고(kindPri), 있는 건물을 먼저 올린다(사람처럼)
+  const kindPri = {
+    choke: ['wall','barracks','tower','mill'],
+    high: ['tower','barracks','wall','mill'],
+    fertile: ['mill','tower','wall','barracks']
+  };
   let acted = 0;
-  for (const id of order) {
-    const slot = S.slots.find(s => s.id === id);
-    if (!slot || slot.b) continue;
-    for (const t of pri) { if (G.build(id, t)) { acted++; break; } }
-  }
-  // 분기 → 업그레이드(유산 4단계까지)
-  for (let pass = 0; pass < 2; pass++) {
+  const branchIt = () => {
     for (const s of S.slots) {
       if (!s.b) continue;
       if (s.b.tier >= 3 && !s.b.branch) {
-        if (s.b.type === 'tower') G.branch(s.id, Math.random() < 0.5 ? 'flame' : 'sniper');
-        if (s.b.type === 'barracks') G.branch(s.id, Math.random() < 0.5 ? 'heavy' : 'spear');
+        // 한 가지 정책으로: 군중엔 화염, 길목엔 중갑, 벽엔 가시, 풍차엔 왕실
+        if (s.b.type === 'tower') G.branch(s.id, 'flame');
+        if (s.b.type === 'barracks') G.branch(s.id, 'heavy');
+        if (s.b.type === 'wall') G.branch(s.id, 'thorn');
+        if (s.b.type === 'mill') G.branch(s.id, 'royal');
       }
-      while (s.b.tier < (G.S.leg.b_t4 ? 4 : 3)) { if (!G.upgrade(s.id)) break; acted++; }
     }
+  };
+  const order3 = () => S.slots.slice().sort((a, b) => {
+    const w = { tower: 0, barracks: 1, wall: 2, mill: 3 };
+    return (w[a.b && a.b.type] || 4) - (w[b.b && b.b.type] || 4);
+  });
+  const upgradeAll = () => {
+    for (let pass = 0; pass < 3; pass++) {
+      branchIt();
+      for (const s of S.slots) {
+        if (!s.b) continue;
+        while (s.b.tier < (S.leg.b_t4 ? 4 : 3)) { if (!G.upgrade(s.id)) break; acted++; }
+      }
+    }
+    branchIt();
+  };
+  // 4일차부터는 있던 것을 먼저 올린다 (확장 → 강화로 무게중심 이동)
+  if (S.night >= 4) upgradeAll();
+  // 새 자리는 밤이 갈수록 조금씩 (최대 전부)
+  const cap = Math.min(S.slots.length, 2 + Math.floor(S.night * 1.5));
+  let have = S.slots.filter(s => s.b).length;
+  // 성채에 가까운 자리부터, 그 자리의 주력 건물 하나만 (없으면 건너뛴다)
+  const primary = { choke: 'wall', high: 'tower', fertile: 'mill' };
+  const order = S.slots.slice().sort((a, b) =>
+    Math.hypot(a.x - 500, a.y - 500) - Math.hypot(b.x - 500, b.y - 500)).map(s => s.id);
+  for (const id of order) {
+    if (have >= cap) break;
+    const slot = S.slots.find(s => s.id === id);
+    if (!slot || slot.b) continue;
+    const t = primary[slot.kind] || 'tower';
+    if (G.build(id, t)) { acted++; have++; }
   }
+  upgradeAll();
   UI.onState();
   return acted;
 })()
@@ -116,6 +147,10 @@ def main():
         pg.on("console", lambda m: errs.append("C:" + m.text) if m.type == "error" else None)
         pg.goto(URL)
         pg.wait_for_timeout(500)
+        import os as _os
+        seed = int(_os.environ.get("BAL_SEED", "7"))
+        pg.add_init_script("(() => { let s = %d; Math.random = function(){ s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; }; })()" % seed)
+        print("seed", seed)
         for mode in modes:
             print("== legacy", mode)
             pg.evaluate("G.meta.legacy=%s; G.meta.fame=9999; G.saveMeta()" % json.dumps(LEG[mode]))

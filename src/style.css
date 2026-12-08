@@ -355,7 +355,7 @@ h1, h2, p { margin: 0; }
   background: rgba(255,255,255,.06); border: 1px solid rgba(180,220,190,.2); color: #cfe3d4;
 }
 .weapon-title { font-size: 10px; color: #ffe9a8; margin-top: 4px; letter-spacing: 1px; }
-.weapon-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.weapon-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 7px; }
 .weapon-card {
   border-radius: 10px; overflow: hidden; text-align: center;
   background: #12201a; border: 1px solid rgba(180,220,190,.22);
@@ -387,16 +387,44 @@ h1, h2, p { margin: 0; }
 
 .build-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
 .build-card {
-  display: flex; align-items: center; gap: 8px; padding: 9px;
+  display: flex; align-items: flex-start; gap: 8px; padding: 8px;
   border-radius: 10px; background: rgba(255,255,255,.045);
   border: 1px solid rgba(180,220,190,.2); text-align: left;
 }
 .build-card.cant { opacity: .5; }
 .build-card .bc-ic { width: 34px; height: 34px; flex: 0 0 auto; }
 .build-card .bc-t { flex: 1; min-width: 0; }
-.build-card b { display: block; font-size: 12px; color: #fff3c8; }
-.build-card span { display: block; font-size: 8px; color: #9db3a4; line-height: 1.35; }
+.build-card b { display: block; font-size: 12px; color: #fff3c8; line-height: 1.2; }
+.build-card span { display: block; font-size: 8px; color: #9db3a4; line-height: 1.3; word-break: keep-all; }
 .build-card .bc-cost { font-size: 11px; color: var(--gold2); white-space: nowrap; }
+
+/* v1.4.0 · 자리 성격 · 추천 배지 */
+.k-dot { width: 7px; height: 7px; border-radius: 2px; display: inline-block; flex: 0 0 auto; }
+.slot-kind {
+  display: flex; align-items: center; gap: 6px; margin: -2px 0 9px;
+  padding: 6px 9px; border-radius: 8px;
+  background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.10);
+  border-left: 3px solid var(--kc, #e0795a);
+}
+.slot-kind b { font-size: 11px; color: #fff3c8; white-space: nowrap; }
+.slot-kind span { font-size: 9px; color: #b9cdbf; line-height: 1.3; }
+.build-card.rec {
+  border-color: rgba(255,232,154,.5);
+  background: linear-gradient(rgba(255,232,154,.10), rgba(255,232,154,.04));
+}
+.bc-badge {
+  display: inline-block; margin-top: 3px; font-style: normal;
+  font-size: 7.5px; line-height: 1.25; padding: 1px 4px; border-radius: 4px;
+  color: #1b1206; background: var(--kc, #ffe9a8); font-weight: 700;
+  white-space: normal; word-break: keep-all;
+}
+.b-slotkind {
+  display: flex; align-items: center; gap: 5px; margin: 0 0 8px;
+  font-size: 9px; color: #9db3a4;
+}
+.b-slotkind b { font-size: 10px; color: #d8ebdc; }
+.b-slotkind.on b { color: var(--kc, #ffe9a8); }
+.b-slotkind.on { color: #cfe3d4; }
 
 .b-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .b-icon { width: 42px; height: 42px; display: grid; place-items: center; }

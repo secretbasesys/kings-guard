@@ -35,12 +35,17 @@
     last = ts;
     if (dt > 0.25) dt = 0.25;
     if (R && R.frame) R.frame(ts);
-    try {
-      G.update(dt);
-      if (window.UI) UI.tick(dt);
-      R.render();
-    } catch (e) {
+    // 갱신과 렌더를 분리한다. 한쪽이 예외로 터져도 다른 쪽은 계속 돌고,
+    // 렌더가 터지면 캔버스 상태를 즉시 되돌려 화면이 누적 변형으로 망가지지 않게 한다.
+    try { G.update(dt); } catch (e) {
+      if (!window.__kgUpdateErr) { window.__kgUpdateErr = e; console.error('KG update error', e); }
+    }
+    try { if (window.UI) UI.tick(dt); } catch (e) {
+      if (!window.__kgUiErr) { window.__kgUiErr = e; console.error('KG ui error', e); }
+    }
+    try { R.render(); } catch (e) {
       if (!window.__kgErr) { window.__kgErr = e; console.error('KG loop error', e); }
+      try { R.reset(); } catch (e2) { }
     }
     requestAnimationFrame(loop);
   }
@@ -112,6 +117,7 @@
         UI.onState();
         return G.qaState();
       },
+      spawn: function (t, lane, n) { var out = []; for (var i = 0; i < (n || 1); i++) out.push(G.spawnEnemy(t, lane || 'n')); return out.length; },
       fps: function () { return R.fps; },
       perf: function () {
         return { fps: R.fps, enemies: G.S.enemies.length, parts: G.S.parts.length, scale: R.scale };

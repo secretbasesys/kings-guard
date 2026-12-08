@@ -1,0 +1,129 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body{margin:0;background:#22331f}canvas{image-rendering:pixelated;display:block}</style>
+<canvas id="c" width="1300" height="760"></canvas>
+<script>
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const px=2;
+const PAL={
+ plains:{edge:'#3c3122',edgeLo:'#2c2418',ring:'#d9caa4',ringHi:'#f1e6c6',inner:'#7d6a48',innerLo:'#6a593c',joint:'#54462e',glyph:'#fff3c8'},
+ bridges:{edge:'#332618',edgeLo:'#241a10',ring:'#c9a978',ringHi:'#e8cb9c',inner:'#7b5f3c',innerLo:'#684e30',joint:'#4e3b24',glyph:'#fff3c8'},
+ fortress:{edge:'#1d1514',edgeLo:'#120d0c',ring:'#8f7570',ringHi:'#b79c96',inner:'#4f3a36',innerLo:'#3e2c29',joint:'#2e211f',glyph:'#ffcfa8'},
+ frost:{edge:'#4a5c70',edgeLo:'#374656',ring:'#dfeefb',ringHi:'#ffffff',inner:'#9fb5cc',innerLo:'#8aa1b9',joint:'#748aa2',glyph:'#e8f7ff'}
+};
+const ACC={choke:'#e2704e',high:'#57b6ff',fertile:'#f0be3c'};
+function mix(a,b,t){
+ const pa=[1,3,5].map(i=>parseInt(a.substr(i,2),16));
+ const pb=[1,3,5].map(i=>parseInt(b.substr(i,2),16));
+ return '#'+pa.map((v,i)=>Math.round(v+(pb[i]-v)*t).toString(16).padStart(2,'0')).join('');
+}
+const GLYPH={choke:['11111','11111','01110','00100'],high:['00100','01110','11111','00100'],fertile:['01010','10101','01010','00100']};
+
+function stadium(cx,cy,rx,ry,col,flat){
+ flat=flat==null?0.5:flat; ctx.fillStyle=col;
+ const y0=Math.ceil(cy-ry),y1=Math.floor(cy+ry);
+ for(let yy=y0;yy<=y1;yy++){
+  const t=Math.abs((yy-cy)/ry); let f=1;
+  if(t>flat) f=Math.sqrt(Math.max(0,1-Math.pow((t-flat)/(1-flat),2)));
+  const xx=rx*f; if(xx<0.6) continue;
+  ctx.fillRect(Math.round(cx-xx),yy,Math.round(xx*2),1);
+ }
+}
+function dais(cx,cy,kind,pal,on,built){
+ const k=px, rx=16*k, ry=7.5*k;
+ const _r=mix(pal.ring,ACC[kind],0.30), _rh=mix(pal.ringHi,ACC[kind],0.16);
+ const P=Object.assign({},pal,{ring:_r,ringHi:_rh});
+ // 그림자
+ stadium(cx,cy+3.0*k,rx*1.0,ry*0.9,'rgba(6,10,7,.34)',.55);
+ // 바깥 어두운 선
+ stadium(cx,cy+0.7*k,rx+0.7*k,ry*0.94,pal.edgeLo,.55);
+ // 앞면 두께
+ stadium(cx,cy+1.7*k,rx,ry*0.88,pal.edge,.55);
+ // 석재 테
+ stadium(cx,cy,rx,ry*0.82,P.ring,.55);
+ stadium(cx,cy-0.8*k,rx-1.3*k,ry*0.68,P.ringHi,.55);
+ stadium(cx,cy-0.1*k,rx-3.0*k,ry*0.52,P.ring,.55);
+ // 안쪽 바닥
+ stadium(cx,cy-0.2*k,rx-4.0*k,ry*0.44,pal.inner,.55);
+ stadium(cx,cy-1.0*k,rx-5.2*k,ry*0.32,pal.innerLo,.55);
+ // 이음선
+ ctx.fillStyle=pal.joint;
+ const jy=Math.round(cy-0.2*k);
+ ctx.fillRect(Math.round(cx-rx*0.62),jy,Math.round(rx*0.34),Math.max(1,Math.round(0.5*k)));
+ ctx.fillRect(Math.round(cx+rx*0.24),jy,Math.round(rx*0.34),Math.max(1,Math.round(0.5*k)));
+ // 테 홈
+ const N=11;
+ for(let i=0;i<N;i++){
+  const a=(i/N)*6.283+0.28;
+  const bx=cx+Math.cos(a)*(rx-1.5*k), by=cy+Math.sin(a)*(ry-0.7*k)-0.5*k;
+  ctx.fillStyle=pal.edge;
+  ctx.fillRect(Math.round(bx),Math.round(by),Math.max(1,Math.round(0.55*k)),Math.max(1,Math.round(1.3*k)));
+ }
+ // 성격별
+ if(kind==='high'){
+   stadium(cx,cy-4.6*k,rx-6.2*k,1.7*k,P.ringHi,.2);
+ } else if(kind==='fertile'){
+   for(let i=-1;i<=1;i++){
+     const gx=Math.round(cx+i*8.5*k), gy=Math.round(cy+2.6*k);
+     ctx.fillStyle='#d9ab3e';
+     ctx.fillRect(gx,gy-Math.round(2.4*k),Math.max(1,Math.round(0.6*k)),Math.max(2,Math.round(2.4*k)));
+     ctx.fillStyle='#ffeaa0';
+     ctx.fillRect(gx-Math.round(0.7*k),gy-Math.round(2.4*k),Math.max(1,Math.round(0.6*k)),Math.max(1,Math.round(1.1*k)));
+     ctx.fillRect(gx+Math.round(0.7*k),gy-Math.round(1.6*k),Math.max(1,Math.round(0.6*k)),Math.max(1,Math.round(1.1*k)));
+   }
+ } else {
+   [-1,1].forEach(sd=>{
+     const bx=Math.round(cx+sd*(rx-3.2*k)), by=Math.round(cy+3.0*k);
+     ctx.fillStyle=pal.edge;
+     ctx.fillRect(bx-Math.round(0.55*k),by-Math.round(5.0*k),Math.max(2,Math.round(1.1*k)),Math.round(5.0*k));
+     ctx.fillStyle=ACC.choke;
+     ctx.fillRect(bx-Math.round(0.55*k),by-Math.round(5.8*k),Math.max(2,Math.round(1.1*k)),Math.max(1,Math.round(0.8*k)));
+   });
+ }
+ // 각인 (바닥 가운데)
+ const g=GLYPH[kind], cell=Math.max(1.7,k*1.1);
+ const gw=5*cell, gh=4*cell;
+ const gx0=cx-gw/2, gy0=cy-2.4*k-gh/2;
+ const al=ctx.globalAlpha;
+ ctx.globalAlpha=al*(built?0.5:1);
+ for(let r=0;r<g.length;r++)for(let c=0;c<5;c++){
+   if(g[r][c]!=='1')continue;
+   ctx.fillStyle='rgba(18,12,8,.5)';
+   ctx.fillRect(Math.round(gx0+c*cell)+1,Math.round(gy0+r*cell)+1,Math.ceil(cell),Math.ceil(cell));
+   ctx.fillStyle=ACC[kind];
+   ctx.fillRect(Math.round(gx0+c*cell),Math.round(gy0+r*cell),Math.ceil(cell),Math.ceil(cell));
+ }
+ ctx.globalAlpha=al;
+ // + 버튼 (앞쪽)
+ if(!built){
+   const pr=2.7*k, py0=cy+4.9*k;
+   ctx.fillStyle=on?'rgba(52,74,44,.97)':'rgba(26,34,22,.95)';
+   ctx.beginPath();ctx.arc(cx,py0,pr,0,6.283);ctx.fill();
+   ctx.strokeStyle=on?'rgba(255,248,214,.98)':'rgba(238,226,184,.62)';
+   ctx.lineWidth=Math.max(1,0.55*k); ctx.beginPath();ctx.arc(cx,py0,pr,0,6.283);ctx.stroke();
+   const arm=1.6*k, th=Math.max(1,0.75*k);
+   ctx.fillStyle=on?'#fffbe8':'#ffeec0';
+   ctx.fillRect(Math.round(cx-arm),Math.round(py0-th/2),Math.round(arm*2),Math.round(th));
+   ctx.fillRect(Math.round(cx-th/2),Math.round(py0-arm),Math.round(th),Math.round(arm*2));
+ }
+}
+
+const kinds=['choke','high','fertile'], bfs=['plains','bridges','fortress','frost'];
+// 3x 확대: 전장(행) × 성격(열)
+bfs.forEach((bf,r)=>{
+ kinds.forEach((kd,c)=>{
+  const x=110+c*400, y=70+r*140;
+  ctx.save();ctx.translate(x,y);ctx.scale(3,3);dais(0,0,kd,PAL[bf],false,false);ctx.restore();
+  ctx.font='14px monospace';ctx.fillStyle='#fff';ctx.fillText(bf+'/'+kd,x-50,y+78);
+ });
+});
+// 실제 크기(1x)
+ctx.fillStyle='#3d9452';ctx.fillRect(0,640,1300,60);
+ctx.fillStyle='#b08a58';ctx.fillRect(0,660,1300,40);
+bfs.forEach((bf,r)=>{
+ kinds.forEach((kd,c)=>{
+  const x=90+c*120+(r%2)*520, y=665+Math.floor(r/2)*0+0;
+  dais(x,y,kd,PAL[bf],false,false);
+ });
+});
+</script>

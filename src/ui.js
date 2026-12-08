@@ -526,7 +526,8 @@ const UI = (function () {
   function perkGlyph(id) {
     const map = {
       castle: '⌂', archer: '➶', wall: '■', tax: '◉', forge: '✹', watch: '◈',
-      granary: '⌂', garrison: '⛨', mill: '✿', bless: '✦', torch: '✹', moat: '✧'
+      granary: '⌂', garrison: '⛨', mill: '✿', bless: '✦', torch: '✹', moat: '✧',
+      oil: '✹', banner: '♛', drill: '⛨', frosttrap: '❄', luck: '◉', spin: '⟳'
     };
     return '<span style="font-size:22px;color:#ffe9a8">' + (map[id] || '✦') + '</span>';
   }
@@ -673,17 +674,27 @@ const UI = (function () {
   function openBuild(slot) {
     if (G.S.isNight) { toast('밤에는 지을 수 없습니다'); return; }
     buildSlot = slot.id;
+    const kind = D.slotKind(slot.kind);
+    const kEl = $('buildSlotKind');
+    if (kEl) {
+      kEl.innerHTML = '<i class="k-dot" style="background:' + kind.color + '"></i>' +
+        '<b>' + kind.name + '</b><span>' + kind.line + '</span>';
+      kEl.style.setProperty('--kc', kind.color);
+    }
     const grid = $('buildGrid');
     grid.innerHTML = '';
     $('buildGold').textContent = '◉ ' + G.S.gold;
     Object.keys(D.BUILD).forEach(function (k) {
       const b = D.BUILD[k];
       const cost = D.buildCost(k, G.S.leg);
+      const bonus = D.slotBonus(slot.kind, k);
       const card = document.createElement('button');
-      card.className = 'build-card' + (G.S.gold < cost ? ' cant' : '');
+      card.className = 'build-card' + (G.S.gold < cost ? ' cant' : '') + (bonus ? ' rec' : '');
       card.innerHTML = '<div class="bc-ic"></div>' +
         '<div class="bc-t"><b>' + b.name + '</b><span>' + b.line[0] +
-        (k === 'wall' && G.S.leg && G.S.leg.b_wall ? ' · 유산 -15%' : '') + '</span></div>' +
+        (k === 'wall' && G.S.leg && G.S.leg.b_wall ? ' · 유산 -15%' : '') + '</span>' +
+        (bonus ? '<i class="bc-badge" style="--kc:' + bonus.color + '">추천 · ' + bonus.short + '</i>' : '') +
+        '</div>' +
         '<div class="bc-cost">◉' + cost + '</div>';
       card.querySelector('.bc-ic').appendChild(iconBox(k));
       card.addEventListener('click', function () {
@@ -702,12 +713,21 @@ const UI = (function () {
     if (G.S.isNight) { toast('밤에는 손볼 수 없습니다'); return; }
     editingSlot = slot.id;
     const b = slot.b;
-    const st = D.bstat(b, G.S.perks);
+    const st = D.bstat(b, G.S.perks, G.S.leg);
     $('bIcon').innerHTML = ''; $('bIcon').appendChild(iconBox(b.branch || b.type));
     $('bName').textContent = st.name;
     const tierLabel = b.tier >= 4 ? '4단계 · 왕실'
       : b.branch ? D.BRANCH[b.branch].name : D.BUILD[b.type].tierName[b.tier - 1];
     $('bTier').textContent = b.tier + '단계 · ' + tierLabel;
+    const kEl2 = $('bSlotKind');
+    if (kEl2) {
+      const kd = D.slotKind(slot.kind);
+      const on = !!D.slotBonus(slot.kind, b.type);
+      kEl2.innerHTML = '<i class="k-dot" style="background:' + kd.color + '"></i>' +
+        '<b>' + kd.name + '</b><span>' + kd.line + (on ? ' · 적용 중' : '') + '</span>';
+      kEl2.style.setProperty('--kc', kd.color);
+      kEl2.className = 'b-slotkind' + (on ? ' on' : '');
+    }
     const stats = [];
     stats.push('HP ' + Math.round(st.maxhp));
     if (b.type === 'tower') { stats.push('피해 ' + st.dmg); stats.push('사거리 ' + st.range); if (st.splash) stats.push('광역 ' + st.splash); if (st.pierce) stats.push('관통 ' + st.pierce); }
@@ -722,7 +742,8 @@ const UI = (function () {
     const br = $('bBranch');
     br.classList.add('hidden');
     const maxTier = (G.S.leg && G.S.leg.b_t4) ? 4 : 3;
-    const needBranch = b.tier >= 3 && !b.branch && (b.type === 'tower' || b.type === 'barracks');
+    const hasBranch = Object.keys(D.BRANCH).some(function (k) { return D.BRANCH[k].of === b.type; });
+    const needBranch = b.tier >= 3 && !b.branch && hasBranch;
     if (needBranch) {
       up.classList.add('hidden');
       br.classList.remove('hidden');
@@ -753,7 +774,7 @@ const UI = (function () {
           toast(b.tier + 1 >= 4 ? '왕실 4단계를 세웠습니다' : '강화했습니다');
           var slot2 = G.S.slots.find(function (s) { return s.id === id; });
           var nb = slot2 && slot2.b;
-          var needB = nb && nb.tier >= 3 && !nb.branch && (nb.type === 'tower' || nb.type === 'barracks');
+          var needB = nb && nb.tier >= 3 && !nb.branch && Object.keys(D.BRANCH).some(function (kk) { return D.BRANCH[kk].of === nb.type; });
           closeSheets(); onState();
           if (needB) openBuilding(slot2);
         } else toast('금화가 부족합니다');
@@ -808,7 +829,9 @@ const UI = (function () {
     const body = $('codexBody');
     body.innerHTML = '';
     if (codexTab === 'foe' || codexTab === 'boss') {
-      const ids = codexTab === 'boss' ? ['boss_goblin', 'boss_troll', 'boss_knight', 'boss_frost'] : ['goblin', 'garcher', 'orc', 'bat', 'shaman', 'rock', 'dknight'];
+      const ids = codexTab === 'boss'
+        ? Object.keys(D.ENEMY).filter(function (id) { return D.ENEMY[id].boss; })
+        : Object.keys(D.ENEMY).filter(function (id) { return !D.ENEMY[id].boss; });
       ids.forEach(function (id) {
         const e = D.ENEMY[id];
         const seen = !!G.meta.seen[id] || !!G.meta.ach[id];
@@ -833,7 +856,7 @@ const UI = (function () {
         const br = D.BRANCH[k];
         const it = document.createElement('div');
         it.className = 'codex-item';
-        it.innerHTML = '<div class="cv"></div><div><b>' + br.name + '</b><p>' + br.line + ' · ' + D.BUILD[br.of].name + ' 3단계 분기</p></div>';
+        it.innerHTML = '<div class="cv"></div><div><b>' + br.name + '</b><p>' + (br.codex || (br.line + ' · ' + D.BUILD[br.of].name + ' 3단계 분기')) + '</p></div>';
         it.querySelector('.cv').appendChild(iconBox(br.id));
         body.appendChild(it);
       });

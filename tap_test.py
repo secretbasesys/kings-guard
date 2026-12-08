@@ -66,11 +66,11 @@ def close_all(pg):
 def pad_geometry(pg):
     """빈 패드·건물 스프라이트의 화면 사각형이 서로 겹치지 않는지 (혼합 배치 기준)."""
     return pg.evaluate("""()=>{
-      const v=R.view(), px=R.px, k=px*0.5*1.5;
-      const pw=52*k, ph=30*k;            // 패드 타원 + 깃발 높이
+      const v=R.view(), px=R.px;
+      const pw=32*px, ph=15*px;          // 기초 석대(테 + 그림자) 크기
       const boxes=G.S.slots.map(s=>{
         const cx=v.ox+s.x*v.S, cy=v.oy+s.y*v.S;
-        if(!s.b) return {id:s.id,kind:'pad',x:cx-pw/2,y:cy-19*k,w:pw,h:ph};
+        if(!s.b) return {id:s.id,kind:'pad',x:cx-pw/2,y:cy-ph/2,w:pw,h:ph};
         const spr=s.b.branch||s.b.type; const sz=SP.size(spr,px)||{w:40,h:40};
         return {id:s.id,kind:'b',x:cx-sz.w/2,y:cy-sz.h,w:sz.w,h:sz.h};
       });

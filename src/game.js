@@ -32,7 +32,7 @@ const G = (function () {
   const meta = {
     cleared: {}, best: { endless: 0 }, ach: {}, seen: {}, totalKills: 0, totalGold: 0,
     fame: 0, legacy: {}, migrated: 0, bestRec: {}, flawless: 0,
-    settings: { music: true, sfx: true }, lastBf: 'plains'
+    settings: { music: true, sfx: true }, lastBf: 'plains', kinds: {}
   };
 
   /* ---------------- 저장 ---------------- */
@@ -95,9 +95,26 @@ const G = (function () {
       if (d.mut) S.mut = D.MUTATIONS.find(function (m) { return m.id === d.mut; }) || null;
       S.hero.lv = d.heroLv || 1; S.hero.xp = d.heroXp || 0;
       S.hero.up = Object.assign({}, d.heroUp || {}); S.hero.awaken = !!d.awaken;
+      /* v1.4.0: 전장마다 자리 수·좌표가 바뀌었다. 옛 id 가 없으면 옛 좌표와
+         가장 가까운 빈 자리로 옮겨 세운다(건물을 잃지 않게). */
       (d.buildings || []).forEach(x => {
-        const s = S.slots.find(sl => sl.id === x.id);
-        if (s) { place(s, x.type); s.b.tier = x.tier; s.b.branch = x.branch; refreshB(s.b); }
+        let s = S.slots.find(sl => sl.id === x.id);
+        if (!s) {
+          const oldP = D.legacySlotPos(d.bf, x.id);
+          if (oldP) {
+            const free = S.slots.filter(sl => !sl.b);
+            free.sort((a, b) => Math.hypot(a.x - oldP.x, a.y - oldP.y) - Math.hypot(b.x - oldP.x, b.y - oldP.y));
+            if (free.length && Math.hypot(free[0].x - oldP.x, free[0].y - oldP.y) < 460) s = free[0];
+          }
+        }
+        if (s && !s.b) {
+          place(s, x.type);
+          if (D.BUILD[x.type]) {
+            s.b.tier = Math.max(1, Math.min(4, x.tier || 1));
+            s.b.branch = (x.branch && D.BRANCH[x.branch]) ? x.branch : null;
+            refreshB(s.b);
+          }
+        }
       });
       recalcMax();
       S.castle.hp = Math.min(S.castle.hp, S.castle.max);
@@ -132,7 +149,7 @@ const G = (function () {
     S.night = 1;
     S.leg = Object.assign({}, meta.legacy || {});
     S.mut = null; S.pending = 0; S.bossKilled = false; S.clearFame = 0;
-    S.gold = S.endless ? 120 : 80 + (leg('b_gold') ? 40 : 0);
+    S.gold = S.endless ? 120 : 80 + (leg('b_gold') ? 40 : 0) + (S.bf === 'frost' ? 40 : 0);
     S.weapon = weapon || 'sword';
     S.perks = {};
     S.kills = 0; S.nightKills = 0; S.nightGold = 0; S.goldEarned = 0;
@@ -157,15 +174,16 @@ const G = (function () {
     const bf = bfDef();
     const lanes = bf.lanes || ['n', 'e', 's', 'w'];
     (bf.slots || []).forEach((pt, i) => {
+      const x = pt.x, y = pt.y, kind = D.SLOT_KIND[pt.k] ? pt.k : 'choke';
       let best = lanes[0], bd = 1e9;
-      const ang = Math.atan2(pt[1] - D.CASTLE.y, pt[0] - D.CASTLE.x);
+      const ang = Math.atan2(y - D.CASTLE.y, x - D.CASTLE.x);
       lanes.forEach(ln => {
         const a = D.LANE[ln].a;
         let d = Math.abs(((ang - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
         if (d < bd) { bd = d; best = ln; }
       });
       S.slots.push({
-        id: best + i, lane: best, x: pt[0], y: pt[1],
+        id: bf.id + '-' + i, kind: kind, lane: best, x: x, y: y,
         b: null, glow: Math.random() * 6
       });
     });
@@ -176,7 +194,7 @@ const G = (function () {
       x: D.CASTLE.x, y: D.CASTLE.y + 90, r: 20,
       hp: 145, maxhp: 145, dir: 1, moving: false, phase: 0,
       atkCd: 0, atk: 0, skillCd: 0, skillReady: true,
-      dead: false, respawn: 0, invuln: 0, flash: 0, combo: 0, comboT: 0,
+      dead: false, respawn: 0, invuln: 0, flash: 0, frozen: 0, dashT: 0, regenT: 0, fury: 0, combo: 0, comboT: 0,
       lv: 1, xp: 0, up: {}, awaken: false
     };
   }
@@ -202,7 +220,11 @@ const G = (function () {
     let range = W.range * (1 + 0.10 * (u.reach || 0));
     let arc = W.arc * (1 + 0.10 * (u.reach || 0));
     let crit = 0.12 * (u.crit || 0);
-    let kb = W.kb, pierce = W.pierce || 0, shock = 0, twin = false;
+    if (leg('h_crit')) crit += 0.10;
+    let kb = W.kb, pierce = W.pierce || 0, shock = 0, twin = false, stun = 0, bleed = false;
+    arc *= (1 + 0.12 * (u.wide || 0));
+    if (S.perks.banner) dmg *= 1.15;
+    if (u.fury) cd /= (1 + 0.02 * Math.min(10, h.fury || 0));
     const aw = h.awaken ? W.awaken : null;
     if (aw) {
       if (aw.dmg) dmg *= aw.dmg;
@@ -212,8 +234,14 @@ const G = (function () {
       if (aw.kb) kb *= aw.kb;
       if (aw.shock) shock = aw.shock;
       if (aw.twin) twin = true;
+      if (aw.bleed) bleed = true;
     }
-    return { dmg: dmg, cd: cd, range: range, arc: arc, crit: crit, critMul: 1.8, kb: kb, pierce: pierce, shock: shock, twin: twin };
+    if (W.stun) stun = W.stun;
+    if (aw && aw.stun) stun = Math.max(stun, aw.stun);
+    return {
+      dmg: dmg, cd: cd, range: range, arc: arc, crit: crit, critMul: 1.8,
+      kb: kb, pierce: pierce, shock: shock, twin: twin, stun: stun, bleed: bleed
+    };
   }
   function rollDmg(base, critChance) {
     if (critChance > 0 && Math.random() < critChance) return { d: base * 1.8, crit: true };
@@ -239,7 +267,7 @@ const G = (function () {
     return b;
   }
   function refreshB(b) {
-    const st = D.bstat(b, S.perks);
+    const st = D.bstat(b, S.perks, S.leg);
     const ratio = b.maxhp > 0 ? b.hp / b.maxhp : 1;
     b.maxhp = st.maxhp;
     b.hp = Math.max(1, Math.round(st.maxhp * ratio));
@@ -258,13 +286,20 @@ const G = (function () {
     if (!base || S.gold < cost) { A.sfx('click'); return false; }
     S.gold -= cost;
     const b = place(slot, type);
-    b.maxhp = D.bstat({ type: type, tier: 1, branch: null }, S.perks).maxhp;
+    b.maxhp = D.bstat({ type: type, tier: 1, branch: null, slot: slot }, S.perks, S.leg).maxhp;
     b.hp = b.maxhp;
     A.sfx('build');
     burst(slot.x, slot.y - 10, 18, '#ffe08a', 60, 0.5, 3);
     ring(slot.x, slot.y, 8, 70, 0.45, '#ffe9a8');
     const ids = { wall: 'first_wall', tower: 'first_tower', barracks: 'first_barracks', mill: 'first_mill' };
     ach(ids[type]);
+    /* 자리 성격에 맞는 건물을 세우면 배지·업적 */
+    if (D.slotBonus(slot.kind, type)) {
+      meta.kinds[slot.kind] = 1; saveMeta();
+      ach('slot_bonus');
+      if (Object.keys(meta.kinds).length >= 3) ach('all_kinds');
+      pushText(slot.x, slot.y - 34, D.slotKind(slot.kind).name + ' 보너스', D.slotKind(slot.kind).color, 1.4, true, 11);
+    }
     if (S.hintSlot === slotId) { S.hintSlot = null; }
     if (window.UI) UI.onState();
     saveRun();
@@ -281,7 +316,7 @@ const G = (function () {
     if (S.gold < cost) { A.sfx('click'); return false; }
     S.gold -= cost;
     b.tier++;
-    const st = D.bstat(b, S.perks);
+    const st = D.bstat(b, S.perks, S.leg);
     b.maxhp = st.maxhp; b.hp = st.maxhp;
     A.sfx('upgrade');
     burst(b.x, b.y - 20, 24, '#fff0b0', 80, 0.6, 3);
@@ -300,7 +335,9 @@ const G = (function () {
     const br = D.BRANCH[id];
     if (!br || br.of !== b.type || b.tier < 3) return false;
     b.branch = id;
-    const st = D.bstat(b, S.perks);
+    const bAch = { flame: 'branch_flame', sniper: 'branch_sniper', heavy: 'branch_heavy', spear: 'branch_spear', thorn: 'branch_thorn', light: 'branch_light', royal: 'branch_royal', supply: 'branch_supply' };
+    if (bAch[id]) ach(bAch[id]);
+    const st = D.bstat(b, S.perks, S.leg);
     b.maxhp = st.maxhp; b.hp = b.maxhp;
     A.sfx('upgrade');
     burst(b.x, b.y - 24, 30, '#ffe9a8', 90, 0.7, 4);
@@ -327,7 +364,9 @@ const G = (function () {
           else if (n >= 2 && r < 0.36) { g.push({ t: 'orc', n: 1 }); budget -= 8; }
           else if (r < 0.48) { g.push({ t: 'bat', n: 2 }); budget -= 5; }
           else if (n >= 3 && r < 0.56) { g.push({ t: 'shaman', n: 1 }); budget -= 7; }
-          else if (r < 0.68) { g.push({ t: 'garcher', n: 2 }); budget -= 6; }
+          else if (r < 0.62) { g.push({ t: 'garcher', n: 2 }); budget -= 6; }
+          else if (r < 0.78) { g.push({ t: 'charger', n: 1 }); budget -= 7; }
+          else if (r < 0.9) { g.push({ t: 'icemage', n: 1 }); budget -= 7; }
           else { g.push({ t: 'goblin', n: 3 }); budget -= 6; }
         }
         if (n % 5 === 0 && w === cnt - 1) {
@@ -458,9 +497,15 @@ const G = (function () {
     if (e === S.boss) S.boss = null;
     let gold = e.def.gold * (S.perks.tax ? 1.25 : 1) * (leg('e_kill') ? 1.15 : 1) * (mutIs('golden') ? 2 : 1);
     if (e.boss) gold = e.def.gold * (leg('e_kill') ? 1.15 : 1) * (mutIs('golden') ? 2 : 1);
+    if (S.perks.luck && Math.random() < 0.12) { gold *= 2; pushText(e.x, e.y - 34, '행운!', '#ffe9a8', 0.9, false, 11); }
     gold = Math.round(gold);
     S.gold += gold; S.nightGold += gold; S.goldEarned += gold;
     S.kills++; S.nightKills++;
+    const hu = (S.hero && S.hero.up) || {};
+    if (hu.lifesteal && S.hero && !S.hero.dead) {
+      S.hero.hp = Math.min(S.hero.maxhp, S.hero.hp + 2 * hu.lifesteal);
+    }
+    if (hu.fury && S.hero) S.hero.fury = Math.min(10, (S.hero.fury || 0) + 1);
     if (e.def.xp) gainXp(e.def.xp);
     meta.totalKills = (meta.totalKills || 0) + 1;
     meta.totalGold = (meta.totalGold || 0) + gold;
@@ -492,6 +537,10 @@ const G = (function () {
     const u = h.up || {};
     dmg = dmg * (1 - 0.12 * (u.guard || 0));
     h.hp -= dmg; h.flash = 0.14;
+    if (u.reflect && src && src.def && !src.dead) {
+      src.hp -= 8 * u.reflect; src.flash = 0.08;
+      if (src.hp <= 0) killEnemy(src);
+    }
     S.shake = Math.max(S.shake, 0.22);
     A.sfx('hurt');
     burst(h.x, h.y - 16, 6, '#ff9a8a', 70, 0.3, 2);
@@ -593,6 +642,7 @@ const G = (function () {
       hurtEnemy(e, r.d, e.x - h.x, e.y - h.y, {
         kb: M.kb, color: r.crit ? '#fff0b0' : W.trail, big: (S.weapon === 'great' && hits === 1) || r.crit
       });
+      if (M.stun) e.stun = Math.max(e.stun || 0, M.stun);
       if (r.crit) pushText(e.x, e.y - 42, '치명타!', '#ffe9a8', 0.7, false, 11);
     });
     /* 대검 각성: 발밑 충격파 */
@@ -626,11 +676,14 @@ const G = (function () {
     ring(h.x, h.y, 10, R0, 0.3, '#fff6d0');
     S.slashes.push({ x: h.x, y: h.y - 16, ang: 0, arc: 6.28, r: R0, life: 0.32, max: 0.32, c: '#ffe9a8', spin: true });
     const dmg = skillDmg();
+    const M0 = heroMods();
     S.enemies.slice().forEach(e => {
       const d = dist(e, h);
       if (d > R0 + e.r) return;
       hurtEnemy(e, dmg, e.x - h.x, e.y - h.y, { kb: D.skill.kb, big: true, color: '#ffe9a8' });
+      if (M0.bleed) { e.bleed = 7; e.bleedT = 3.2; }
     });
+    if ((h.up || {}).dash) h.dashT = 1.2;
     // 건물·성채에도 살짝
     burst(h.x, h.y - 12, 16, '#ffe9a8', 150, 0.5, 3);
   }
@@ -727,6 +780,17 @@ const G = (function () {
   function updateEnemy(e, dt) {
     e.phase += dt;
     if (e.flash > 0) e.flash -= dt;
+    if (e.stun > 0) {
+      e.stun -= dt; e.moving = false;
+      if (Math.random() < dt * 6) S.parts.push({ x: e.x + rnd(-8, 8), y: e.y - rnd(18, 30), vx: 0, vy: -18, life: 0.35, max: 0.35, c: '#ffe08a', s: 2, g: 0 });
+      return;
+    }
+    if (e.bleedT > 0) {
+      e.bleedT -= dt;
+      e.hp -= (e.bleed || 0) * dt;
+      if (Math.random() < dt * 9) S.parts.push({ x: e.x + rnd(-7, 7), y: e.y - rnd(6, 22), vx: 0, vy: -40, life: 0.4, max: 0.4, c: '#ff8a8a', s: 2, g: 120 });
+      if (e.hp <= 0) { killEnemy(e); return; }
+    }
     if (e.burnT > 0) {
       e.burnT -= dt;
       e.hp -= e.burn * dt;
@@ -741,8 +805,21 @@ const G = (function () {
     const d = Math.hypot(dx, dy) || 1;
     e.dir = dx >= 0 ? 1 : -1;
 
-    const slowMul = e.slow > 0 ? 0.6 : 1;
+    let slowMul = e.slow > 0 ? 0.6 : 1;
     const nightSlow = S.perks.torch ? 0.92 : 1;
+    /* 가시 성벽의 감속 오라 */
+    const aur = S.auras;
+    if (aur && aur.thorn.length) {
+      for (let ai = 0; ai < aur.thorn.length; ai++) {
+        const a = aur.thorn[ai];
+        if ((e.x - a.x) * (e.x - a.x) + (e.y - a.y) * (e.y - a.y) < a.r * a.r) { slowMul *= (1 - a.slow); break; }
+      }
+    }
+    /* 서리 함정 특전 */
+    if (S.perks.frosttrap) {
+      const dc = Math.hypot(e.x - D.CASTLE.x, e.y - D.CASTLE.y);
+      slowMul *= dc < 260 ? 0.88 : 0.94;
+    }
 
     // 원거리 유닛: 사거리에서 멈추고 쏜다
     const ranged = e.def.range && (tgt.kind === 'castle' || tgt.kind === 'building' || tgt.kind === 'hero');
@@ -751,10 +828,12 @@ const G = (function () {
       e.atkCd -= dt;
       if (e.atkCd <= 0) {
         e.atkCd = e.cd;
-        const kind = e.def.siege ? 'boulder' : 'arrow';
+        const kind = e.def.ice ? 'ice' : (e.def.siege ? 'boulder' : 'arrow');
         S.shots.push({
           x: e.x, y: e.y - 16, vx: dx / d, vy: dy / d, spd: kind === 'boulder' ? 260 : 400,
-          dmg: e.dmg, owner: 'enemy', kind: kind, life: 2.0, hit: [], color: kind === 'boulder' ? '#b9a68a' : '#ffb08a', len: 10
+          dmg: e.dmg, owner: 'enemy', kind: kind, life: 2.0, hit: [],
+          color: kind === 'boulder' ? '#b9a68a' : (kind === 'ice' ? '#bfe6ff' : '#ffb08a'),
+          len: 10, ice: !!e.def.ice
         });
         A.sfx(kind === 'boulder' ? 'boom' : 'arrow');
       }
@@ -774,9 +853,9 @@ const G = (function () {
         e.atkCd = e.cd * (e.enraged ? 0.72 : 1);
         if (tgt.kind === 'hero') { hurtHero(e.dmg, e); A.sfx('hit'); }
         else if (tgt.kind === 'building') {
-          hurtBuilding(tgt.obj, e.dmg, e);
-          if (tgt.obj.type === 'wall' && D.bstat(tgt.obj, S.perks).thorns) {
-            const th = D.bstat(tgt.obj, S.perks).thorns;
+          hurtBuilding(tgt.obj, e.dmg * (e.def.ram ? 1.8 : 1), e);
+          if (tgt.obj.type === 'wall' && D.bstat(tgt.obj, S.perks, S.leg).thorns) {
+            const th = D.bstat(tgt.obj, S.perks, S.leg).thorns;
             e.hp -= th; e.flash = 0.08;
             if (e.hp <= 0) { killEnemy(e); return; }
           }
@@ -950,7 +1029,7 @@ const G = (function () {
   }
 
   function spawnGuard(b) {
-    const st = D.bstat(b, S.perks);
+    const st = D.bstat(b, S.perks, S.leg);
     const n = st.guards;
     for (let i = 0; i < n; i++) {
       const ang = Math.random() * 6.283;
@@ -969,7 +1048,7 @@ const G = (function () {
     S.slots.forEach(s => {
       const b = s.b;
       if (!b || b.type !== 'barracks' || b.ruined) return;
-      const st = D.bstat(b, S.perks);
+      const st = D.bstat(b, S.perks, S.leg);
       const mine = S.allies.filter(a => a.home.x === b.x && a.home.y === b.y && !a.dead);
       if (mine.length < st.guards) {
         const ang = Math.random() * 6.283;
@@ -1016,7 +1095,9 @@ const G = (function () {
         // 적 발사체 → 영웅 / 성채 / 건물
         const h = S.hero;
         if (!h.dead && (h.x - p.x) * (h.x - p.x) + (h.y - 12 - p.y) * (h.y - 12 - p.y) < (14 + (p.wide || 8)) ** 2) {
-          hurtHero(p.dmg, p); p.life = 0; break;
+          hurtHero(p.dmg, p);
+          if (p.ice) { h.frozen = Math.max(h.frozen || 0, 1.1); pushText(h.x, h.y - 44, '빙결', '#bfe6ff', 0.9, false, 11); }
+          p.life = 0; break;
         }
         if (p.castle) {
           if ((D.CASTLE.x - p.x) ** 2 + (D.CASTLE.y - p.y) ** 2 < (D.CASTLE.r - 18) ** 2) {
@@ -1041,9 +1122,37 @@ const G = (function () {
   /* ---------------- 건물 사격 ---------------- */
   function updateBuilding(b, dt) {
     if (b.flash > 0) b.flash -= dt;
-    const st = D.bstat(b, S.perks);
-    if (b.type !== 'tower' || b.ruined) return;
-    b.cd -= dt;
+    const st = D.bstat(b, S.perks, S.leg);
+    if (b.ruined) return;
+    /* 성광 방벽: 곁의 건물과 영웅을 조금씩 회복 */
+    if (b.branch === 'light' && st.heal) {
+      b.healT = (b.healT || 0) + dt;
+      if (b.healT >= 1) {
+        b.healT = 0;
+        S.slots.forEach(s2 => {
+          const o = s2.b;
+          if (!o || o === b || o.ruined) return;
+          if (Math.hypot(o.x - b.x, o.y - b.y) > st.healR) return;
+          const ost = D.bstat(o, S.perks, S.leg);
+          if (o.hp < ost.maxhp) o.hp = Math.min(ost.maxhp, o.hp + st.heal);
+        });
+        const h = S.hero;
+        if (h && !h.dead && Math.hypot(h.x - b.x, h.y - b.y) <= st.healR) {
+          h.hp = Math.min(h.maxhp, h.hp + st.heal * 0.6);
+        }
+      }
+    }
+    if (b.type !== 'tower') return;
+    /* 군수 풍차 보급: 곁의 탑·병영 공격 속도 */
+    let haste = 1;
+    const aur = S.auras;
+    if (aur && aur.haste.length) {
+      for (let i = 0; i < aur.haste.length; i++) {
+        const a = aur.haste[i];
+        if ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) < a.r * a.r) { haste += a.amt; break; }
+      }
+    }
+    b.cd -= dt * haste;
     if (b.cd > 0) return;
     const range = st.range * (mutIs('fog') ? 0.85 : 1);
     const t = nearestEnemy(b.x, b.y - 10, range);
@@ -1096,10 +1205,10 @@ const G = (function () {
     S.nightWin = true;
     A.setMood('day');
     A.sfx('dawn');
-    const base = 20 + (S.perks.granary ? 10 : 0) + (leg('e_dawn') ? 15 : 0);
+    const base = 20 + (S.perks.granary ? 10 : 0) + (leg('e_dawn') ? 15 : 0) + (leg('e_dawn2') ? 15 : 0);
     let tax = 0;
     S.slots.forEach(s => {
-      if (s.b && s.b.type === 'mill' && !s.b.lostTax && !s.b.ruined) tax += Math.round(D.bstat(s.b, S.perks).tax * (leg('e_tax') ? 1.25 : 1));
+      if (s.b && s.b.type === 'mill' && !s.b.lostTax && !s.b.ruined) tax += Math.round(D.bstat(s.b, S.perks, S.leg).tax);
     });
     const kills = Math.round(S.nightGold);
     const total = kills + tax + base;
@@ -1107,7 +1216,7 @@ const G = (function () {
     S.goldEarned += tax + base;
     // 건물 무료 복구
     S.slots.forEach(s => {
-      if (s.b) { const st = D.bstat(s.b, S.perks); s.b.maxhp = st.maxhp; s.b.hp = st.maxhp; s.b.lostTax = false; s.b.ruined = false; }
+      if (s.b) { const st = D.bstat(s.b, S.perks, S.leg); s.b.maxhp = st.maxhp; s.b.hp = st.maxhp; s.b.lostTax = false; s.b.ruined = false; }
     });
     S.allies = [];
     S.enemies = []; S.shots = []; S.spawnQ = []; S.waves = []; S.boss = null;
@@ -1116,7 +1225,8 @@ const G = (function () {
     meta.flawless = (meta.flawless || 0) + (flawless ? 1 : 0);
     if (meta.flawless >= 5) ach('flawless5');
     /* 명성: 밤 생존 18 + 처치 × 0.5 + 무결 25 + 보스 40 */
-    const fame = 18 + Math.round(S.nightKills * 0.5) + (flawless ? 25 : 0) + (S.bossKilled ? 40 : 0);
+    let fame = 18 + Math.round(S.nightKills * 0.5) + (flawless ? 25 : 0) + (S.bossKilled ? 40 : 0);
+    if (leg('e_fame')) fame = Math.round(fame * 1.2);
     meta.fame = (meta.fame || 0) + fame;
     if (S.mut) ach('mutant');
     if (S.endless && S.night >= 20) ach('endless20');
@@ -1124,7 +1234,7 @@ const G = (function () {
     // 코인 분수
     S.slots.forEach((s, i) => {
       if (!s.b) return;
-      const n = Math.min(14, 4 + Math.round(D.bstat(s.b, S.perks).tax / 12));
+      const n = Math.min(14, 4 + Math.round(D.bstat(s.b, S.perks, S.leg).tax / 12));
       for (let k = 0; k < n; k++) {
         S.coins.push({ x: s.b.x, y: s.b.y - 20, vx: rnd(-70, 70), vy: rnd(-190, -90), life: 1.1, g: 300, delay: i * 0.05 });
       }
@@ -1166,7 +1276,7 @@ const G = (function () {
     S.castle.hp = S.castle.max;
     S.hero.hp = S.hero.maxhp; S.hero.dead = false; S.hero.x = D.CASTLE.x; S.hero.y = D.CASTLE.y + 90;
     S.enemies = []; S.allies = []; S.shots = []; S.boss = null;
-    S.slots.forEach(s => { if (s.b) { const st = D.bstat(s.b, S.perks); s.b.maxhp = st.maxhp; s.b.hp = st.maxhp; s.b.ruined = false; } });
+    S.slots.forEach(s => { if (s.b) { const st = D.bstat(s.b, S.perks, S.leg); s.b.maxhp = st.maxhp; s.b.hp = st.maxhp; s.b.ruined = false; } });
     saveRun();
     if (window.UI) UI.onState();
   }
@@ -1196,7 +1306,7 @@ const G = (function () {
     h.dead = false; h.hp = h.maxhp; h.x = D.CASTLE.x; h.y = D.CASTLE.y + 90;
     h.invuln = 1.5; h.skillCd = 0; h.respawn = 0; h.atk = 0;
     S.hero = h;
-    S.slots.forEach(s => { if (s.b) { const st = D.bstat(s.b, S.perks); s.b.maxhp = st.maxhp; s.b.hp = st.maxhp; s.b.ruined = false; } });
+    S.slots.forEach(s => { if (s.b) { const st = D.bstat(s.b, S.perks, S.leg); s.b.maxhp = st.maxhp; s.b.hp = st.maxhp; s.b.ruined = false; } });
     S.bossKilled = false;
     S.screen = 'day';
     A.setMood('day');
@@ -1262,6 +1372,13 @@ const G = (function () {
     if (h) {
       if (h.flash > 0) h.flash -= dt;
       if (h.frozen > 0) h.frozen = Math.max(0, h.frozen - dt);
+      if (h.dashT > 0) h.dashT = Math.max(0, h.dashT - dt);
+      /* 재생: 카드 · 유산 */
+      const regen = 3 * (((h.up || {}).regen) || 0) + (leg('h_regen') ? 3 : 0);
+      if (regen > 0 && !h.dead && h.hp < h.maxhp) {
+        h.regenT = (h.regenT || 0) + dt;
+        if (h.regenT >= 4) { h.regenT = 0; h.hp = Math.min(h.maxhp, h.hp + regen); }
+      }
       if (h.invuln > 0) h.invuln -= dt;
       if (h.skillCd > 0) h.skillCd = Math.max(0, h.skillCd - dt);
       if (h.atk > 0) h.atk = Math.max(0, h.atk - dt * 4.2);
@@ -1281,7 +1398,7 @@ const G = (function () {
           if (m > 1) { ix /= m; iy /= m; }
           if (m > 0.08) {
             const u = h.up || {};
-            const spdMul = (1 + 0.09 * (u.swift || 0)) * (h.frozen > 0 ? 0.45 : 1);
+            const spdMul = (1 + 0.09 * (u.swift || 0)) * (h.frozen > 0 ? 0.45 : 1) * (h.dashT > 0 ? 1.35 : 1);
             h.x += ix * D.heroSpeed * (S.perks.boots ? 1.14 : 1) * (leg('h_boot') ? 1.10 : 1) * spdMul * dt;
             h.y += iy * D.heroSpeed * (S.perks.boots ? 1.14 : 1) * (leg('h_boot') ? 1.10 : 1) * spdMul * dt;
             h.moving = true; h.phase += dt * (1 + Math.hypot(ix, iy) * 0.4);
@@ -1294,6 +1411,38 @@ const G = (function () {
             if (near) heroAttack();
           }
         }
+      }
+    }
+
+    // 자리 오라(가시 성벽 감속 · 군수 풍차 보급) — 프레임마다 한 번만 모은다
+    const auras = { thorn: [], haste: [] };
+    for (let i = 0; i < S.slots.length; i++) {
+      const sb = S.slots[i].b;
+      if (!sb || sb.ruined) continue;
+      if (sb.branch === 'thorn' || sb.branch === 'supply') {
+        const ast = D.bstat(sb, S.perks, S.leg);
+        if (sb.branch === 'thorn' && ast.auraSlow) auras.thorn.push({ x: sb.x, y: sb.y, r: ast.auraR || 130, slow: ast.auraSlow });
+        if (sb.branch === 'supply' && ast.auraHaste) auras.haste.push({ x: sb.x, y: sb.y, r: ast.auraR || 190, amt: ast.auraHaste });
+      }
+    }
+    S.auras = auras;
+
+    // 끓는 기름 특전: 성벽 곁의 적을 태운다
+    if (S.perks.oil) {
+      S.oilT = (S.oilT || 0) + dt;
+      if (S.oilT >= 2) {
+        S.oilT = 0;
+        S.enemies.slice().forEach(e => {
+          for (let i = 0; i < S.slots.length; i++) {
+            const sb = S.slots[i].b;
+            if (!sb || sb.ruined || sb.type !== 'wall') continue;
+            if (Math.hypot(e.x - sb.x, e.y - sb.y) < 100 + e.r) {
+              hurtEnemy(e, 7, 0, 0, { color: '#ffb060' });
+              if (Math.random() < 0.5) S.parts.push({ x: e.x + rnd(-6, 6), y: e.y - rnd(6, 20), vx: 0, vy: -30, life: 0.35, max: 0.35, c: '#ffb060', s: 2, g: 0 });
+              break;
+            }
+          }
+        });
       }
     }
 
@@ -1387,7 +1536,7 @@ const G = (function () {
       } : null,
       enemies: S.enemies.length, allies: S.allies.length,
       kills: S.kills, nightKills: S.nightKills, weapons: S.weapon,
-      slots: (S.slots||[]).map(s => ({ id: s.id, x: s.x, y: s.y, type: s.b ? s.b.type : null, tier: s.b ? s.b.tier : 0, branch: s.b ? s.b.branch : null, hp: s.b ? s.b.hp : 0 })),
+      slots: (S.slots||[]).map(s => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, type: s.b ? s.b.type : null, tier: s.b ? s.b.tier : 0, branch: s.b ? s.b.branch : null, hp: s.b ? s.b.hp : 0 })),
       wave: { idx: S.waveIdx, total: S.waveCount, state: S.waveState },
       boss: S.boss ? { id: S.boss.type, hp: S.boss.hp, max: S.boss.maxhp } : null,
       perks: Object.keys(S.perks), settle: S.lastSettle,
@@ -1400,7 +1549,7 @@ const G = (function () {
   return {
     S: S, meta: meta, bfDef: bfDef, newRun: newRun, loadRun: loadRun, hasRun: hasRun, clearRun: clearRun,
     saveRun: saveRun, saveMeta: saveMeta, loadMeta: loadMeta,
-    build: build, upgrade: upgrade, branch: branch, canBuild: canBuild,
+    build: build, upgrade: upgrade, branch: branch, canBuild: canBuild, spawnEnemy: spawnEnemy,
     startNight: startNight, heroSkill: heroSkill, setInput: setInput, coach: coach,
     nextNight: nextNight, retryNight: retryNight, perkChoices: perkChoices, takePerk: takePerk,
     heroChoices: heroChoices, takeHeroUp: takeHeroUp, legacyUnlock: legacyUnlock,

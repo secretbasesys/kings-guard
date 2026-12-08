@@ -5,7 +5,7 @@
 'use strict';
 
 const D = {
-  VERSION: '1.3.0',
+  VERSION: '1.4.0',
   W: 1000,
   CASTLE: { x: 500, y: 500, r: 128 },
   LANE: {
@@ -33,6 +33,22 @@ const D = {
       awakenName: '대지 가르기', awakenLine: '일격마다 충격파 34',
       awaken: { dmg: 1.20, kb: 1.4, shock: 34 }
     },
+    dagger: {
+      id: 'dagger', name: '쌍단검', short: '쌍단검', icon: 'w_dagger',
+      dmg: 8.5, cd: 0.20, range: 92, arc: 1.50, kb: 34,
+      color: '#eafff0', trail: '#a8ff9a',
+      desc: '초고속 연타', line: '초고속 연타 · 좁은 각',
+      awakenName: '광란', awakenLine: '회전 일격이 360도 출혈 참격',
+      awaken: { dmg: 1.12, critAdd: 0.15, bleed: true }
+    },
+    hammer: {
+      id: 'hammer', name: '전투망치', short: '전투망치', icon: 'w_hammer',
+      dmg: 52, cd: 1.15, range: 132, arc: 2.90, kb: 320, stun: 0.45,
+      color: '#ffe6b8', trail: '#ffc46a',
+      desc: '느리지만 넓고 묵직하게', line: '넓은 충격 · 기절',
+      awakenName: '대지 강타', awakenLine: '충격파 60 · 기절 0.6초',
+      awaken: { dmg: 1.18, kb: 1.3, shock: 60, stun: 0.6 }
+    },
     bow: {
       id: 'bow', name: '장궁', short: '장궁', icon: 'w_bow',
       dmg: 12, cd: 0.46, range: 380, arc: 0, kb: 30, proj: true, pierce: 1,
@@ -55,7 +71,13 @@ const D = {
     { id: 'whirl', name: '소용돌이', icon: '⟳', desc: '회전 일격 피해 +25% · 쿨 -8%', max: 2 },
     { id: 'crit', name: '급소 노림', icon: '✦', desc: '치명타 +12% · 피해 1.8배', max: 2 },
     { id: 'guard', name: '굳은 의지', icon: '⛨', desc: '받는 피해 -12%', max: 2 },
-    { id: 'reach', name: '긴 팔', icon: '◈', desc: '사거리·공격 각 +10%', max: 2 }
+    { id: 'reach', name: '긴 팔', icon: '◈', desc: '사거리·공격 각 +10%', max: 2 },
+    { id: 'lifesteal', name: '흡혈', icon: '❤', desc: '적 처치 시 HP +2', max: 2 },
+    { id: 'reflect', name: '가시 갑옷', icon: '✹', desc: '피격 시 반사 8', max: 2 },
+    { id: 'wide', name: '넓은 베기', icon: '◈', desc: '공격 각 +12%', max: 2 },
+    { id: 'fury', name: '광전사', icon: '✦', desc: '연속 처치마다 공속 +2% (최대 10중첩)', max: 1 },
+    { id: 'dash', name: '질풍', icon: '➶', desc: '회전 일격 뒤 1.2초 이동 +35%', max: 1 },
+    { id: 'regen', name: '재생', icon: '⌛', desc: '4초마다 HP +3', max: 2 }
   ],
 
   /* ---------------- 건물 ---------------- */
@@ -132,6 +154,34 @@ const D = {
       guardHp: 120, guardDmg: 11, guardCd: 0.62, guardSpd: 62, guardR: 13, hits: 2,
       t4: { guardHp: 155, guardDmg: 15 },
       line: '2연타 · 빠른 창병'
+    },
+    thorn: {
+      id: 'thorn', of: 'wall', name: '가시 성벽', icon: 'thorn',
+      maxhp: 520, thorns: 26, auraSlow: 0.18, auraR: 130,
+      t4: { maxhp: 700, thorns: 34, auraSlow: 0.24 },
+      line: '가시 26 · 곁의 적 18% 감속',
+      codex: '바깥을 가시와 철침으로 덮은 성벽. 부딪힌 적이 크게 다치고, 곁을 지나는 적의 발이 느려집니다.'
+    },
+    light: {
+      id: 'light', of: 'wall', name: '성광 방벽', icon: 'light',
+      maxhp: 760, thorns: 6, heal: 5, healR: 170,
+      t4: { maxhp: 980, thorns: 8, heal: 7 },
+      line: 'HP 760 · 곁의 건물·영웅 회복',
+      codex: '빛나는 룬으로 물든 흰 성벽. 단단하고, 곁의 건물과 기사를 조금씩 회복시킵니다.'
+    },
+    royal: {
+      id: 'royal', of: 'mill', name: '왕실 대풍차', icon: 'royal',
+      tax: 215,
+      t4: { tax: 300 },
+      line: '아침 세금 +215',
+      codex: '금으로 물들인 왕실의 대풍차. 네 갈래 날개가 아침마다 큰 금화를 가져옵니다.'
+    },
+    supply: {
+      id: 'supply', of: 'mill', name: '군수 풍차', icon: 'supply',
+      tax: 120, auraHaste: 0.15, auraR: 190,
+      t4: { tax: 150, auraHaste: 0.22 },
+      line: '세금 +120 · 곁의 건물 공속 +15%',
+      codex: '수레와 곡식 자루가 쌓인 군수 풍차. 곁의 탑과 병영에 보급이 닿아 공격이 빨라집니다.'
     }
   },
 
@@ -144,6 +194,16 @@ const D = {
     shaman: { id: 'shaman', name: '주술사', hp: 42, spd: 56, dmg: 3, cd: 1.6, r: 16, gold: 6, xp: 12, healer: true, spr: 'shaman' },
     rock: { id: 'rock', name: '투석 오크', hp: 58, spd: 48, dmg: 12, cd: 2.6, r: 19, gold: 6, xp: 15, range: 330, siege: true, spr: 'rock' },
     dknight: { id: 'dknight', name: '암흑 기사', hp: 150, spd: 74, dmg: 16, cd: 1.1, r: 19, gold: 9, xp: 22, spr: 'dknight' },
+    charger: {
+      id: 'charger', name: '충차 고블린', hp: 120, spd: 52, dmg: 18, cd: 1.5, r: 20, gold: 7, xp: 16,
+      ram: true, spr: 'charger',
+      codex: '성벽을 부수러 오는 고블린 충차. 느리지만 건물에 1.8배 피해를 줍니다. 길목 성벽 앞에서 특히 위험합니다.'
+    },
+    icemage: {
+      id: 'icemage', name: '얼음 마법사', hp: 60, spd: 54, dmg: 6, cd: 2.0, r: 16, gold: 7, xp: 15,
+      range: 250, ice: true, spr: 'icemage',
+      codex: '푸른 얼음 창을 쏘는 고블린 주술사. 사거리 250에서 영웅을 노리고, 맞으면 1.1초 얼어붙습니다.'
+    },
 
     boss_goblin: {
       id: 'boss_goblin', name: '고블린 족장', boss: true, hp: 1300, spd: 66, dmg: 13, cd: 1.5,
@@ -172,36 +232,102 @@ const D = {
   },
 
   /* ---------------- 전장 ---------------- */
+  /* slots: { x, y, k } — k 는 자리 성격(choke 길목 / high 고지대 / fertile 풍요) */
   BATTLEFIELDS: [
     {
       id: 'plains', name: '에메랄드 평원', en: 'Emerald Plains', art: 'bf1', accent: '#63e08c',
       nights: 5, lanes: ['n', 'e', 's', 'w'],
-      slots: [[500, 200], [800, 500], [500, 800], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]],
+      slots: [
+        { x: 500, y: 150, k: 'choke' },   // 북쪽 길목 — 성채 지붕 위로 떨어뜨려 답답하지 않게
+        { x: 760, y: 305, k: 'high' },    // 북동 언덕 — 북·동 두 길을 함께 본다
+        { x: 815, y: 500, k: 'choke' },
+        { x: 760, y: 800, k: 'fertile' }, // 남동 들판
+        { x: 500, y: 795, k: 'choke' },
+        { x: 300, y: 760, k: 'high' },    // 남서 언덕 — 남·서 두 길
+        { x: 190, y: 500, k: 'choke' },
+        { x: 230, y: 300, k: 'fertile' }  // 북서 들판
+      ],
       boss: 'boss_goblin', desc: '따뜻한 초원 위, 첫 성채. 네 길목에서 고블린이 몰려옵니다.',
-      mod: '표준 전장 · 8개 건설 자리'
+      mod: '길목 4 · 고지대 2 · 풍요 2'
     },
     {
       id: 'bridges', name: '쌍둥이 다리', en: 'Twin Bridges', art: 'bf2', accent: '#7fd2ff',
       nights: 6, lanes: ['e', 'w'],
-      slots: [[800, 500], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]],
+      slots: [
+        { x: 168, y: 500, k: 'choke' },   // 서쪽 다리 어귀를 막는 성벽
+        { x: 245, y: 350, k: 'high' },    // 다리 어귀 좌우 언덕 포대
+        { x: 755, y: 350, k: 'high' },
+        { x: 832, y: 500, k: 'choke' },   // 동쪽 다리 어귀
+        { x: 245, y: 780, k: 'high' },    // 섬 안쪽 2선 포대
+        { x: 755, y: 780, k: 'high' },
+        { x: 500, y: 815, k: 'fertile' }  // 섬 남쪽 풍요 터
+      ],
       boss: 'boss_troll', desc: '성채는 강 위의 섬. 동·서 두 다리로만 적이 들어옵니다.',
-      mod: '다리 두 곳 · 6개 건설 자리 · 물량 집중'
+      mod: '다리 2 · 길목 2 · 고지대 4 · 풍요 1'
     },
     {
       id: 'fortress', name: '붉은 요새', en: 'Crimson Keep', art: 'bf3', accent: '#ff7a5c',
       nights: 7, lanes: ['n', 'e', 's', 'w'],
-      slots: [[500, 200], [800, 500], [500, 800], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]],
+      slots: [
+        { x: 500, y: 160, k: 'choke' },
+        { x: 760, y: 265, k: 'high' },    // 용암 균열 위 북동 포대
+        { x: 835, y: 500, k: 'choke' },   // 동쪽은 멀리, 서쪽은 가까이 — 비대칭 방어선
+        { x: 770, y: 830, k: 'fertile' },
+        { x: 500, y: 805, k: 'choke' },
+        { x: 260, y: 745, k: 'high' },
+        { x: 160, y: 500, k: 'choke' },
+        { x: 280, y: 170, k: 'high' }     // 북서 외곽 화력
+      ],
       boss: 'boss_knight', desc: '용암 균열 위의 검은 성. 흑기사 군주가 마지막 밤에 옵니다.',
-      mod: '4방 길목 · 8개 건설 자리 · 정예 혼성'
+      mod: '길목 4 · 고지대 3 · 풍요 1'
     },
     {
       id: 'frost', name: '서리 협곡', en: 'Frost Hollow', art: 'bf4', accent: '#a9e2ff',
       nights: 7, lanes: ['n', 'e', 's', 'w'],
-      slots: [[500, 200], [800, 500], [500, 800], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]],
+      slots: [
+        { x: 500, y: 160, k: 'choke' },   // 협곡 북쪽 병목
+        { x: 755, y: 300, k: 'high' },    // 빙하 언덕 포대
+        { x: 835, y: 500, k: 'choke' },
+        { x: 740, y: 745, k: 'high' },
+        { x: 500, y: 790, k: 'choke' },
+        { x: 500, y: 660, k: 'choke' },   // 남쪽 이중 병목 — 성문 앞 마지막 벽
+        { x: 260, y: 745, k: 'high' },
+        { x: 235, y: 300, k: 'fertile' }
+      ],
       boss: 'boss_frost', desc: '눈보라가 물아치는 마지막 협곡. 세 전장을 지킨 자만 들어올 수 있고, 서리 거인이 기다립니다.',
-      mod: '4방 길목 · 8개 건설 자리 · 눈보라 · 정예', req: 'all3'
+      mod: '길목 4 · 고지대 3 · 풍요 1 · 시작 금화 +40', req: 'all3'
     }
   ],
+
+  /* 옛 저장(kg_run_v2)의 자리 좌표 — 없어진 id 를 가장 가까운 새 자리로 옮길 때 쓴다 */
+  LEGACY_SLOTS: {
+    plains: [[500, 200], [800, 500], [500, 800], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]],
+    bridges: [[800, 500], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]],
+    fortress: [[500, 200], [800, 500], [500, 800], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]],
+    frost: [[500, 200], [800, 500], [500, 800], [200, 500], [744, 256], [744, 744], [256, 744], [256, 256]]
+  },
+
+  /* 자리 성격 — 모든 건물을 어디에나 지을 수 있지만, 맞는 자리엔 보너스 */
+  SLOT_KIND: {
+    choke: {
+      id: 'choke', name: '길목 터', glyph: '방패', color: '#e0795a',
+      line: '성벽·병영 HP +20%', short: 'HP+20%',
+      hint: '적이 지나가는 길 위 — 성벽을 세워 길을 막으세요',
+      types: { wall: 1, barracks: 1 }
+    },
+    high: {
+      id: 'high', name: '고지대 터', glyph: '활', color: '#7fc4ff',
+      line: '탑 사거리 +15% · 피해 +10%', short: '사거리+15% 피해+10%',
+      hint: '길을 내려다보는 언덕 — 궁수탑이 두 길을 덮습니다',
+      types: { tower: 1 }
+    },
+    fertile: {
+      id: 'fertile', name: '풍요의 터', glyph: '이삭', color: '#f3c95c',
+      line: '풍차 아침 세금 +25%', short: '세금+25%',
+      hint: '기름진 들판 — 황금 풍차가 더 많은 세금을 냅니다',
+      types: { mill: 1 }
+    }
+  },
 
   /* 밤별 웨이브: [ {t,n}, ... ] 의 배열(웨이브) 목록 */
   NIGHTS: {
@@ -210,23 +336,23 @@ const D = {
       [[{ t: 'goblin', n: 6 }], [{ t: 'goblin', n: 6 }, { t: 'garcher', n: 1 }], [{ t: 'goblin', n: 8 }]],
       [[{ t: 'goblin', n: 7 }, { t: 'garcher', n: 1 }], [{ t: 'orc', n: 1 }, { t: 'goblin', n: 6 }], [{ t: 'goblin', n: 9 }, { t: 'bat', n: 3 }]],
       [[{ t: 'goblin', n: 8 }, { t: 'bat', n: 4 }], [{ t: 'orc', n: 2 }, { t: 'garcher', n: 2 }], [{ t: 'goblin', n: 10 }, { t: 'shaman', n: 1 }], [{ t: 'orc', n: 2 }, { t: 'bat', n: 5 }]],
-      [[{ t: 'goblin', n: 10 }, { t: 'orc', n: 1 }], [{ t: 'orc', n: 2 }, { t: 'garcher', n: 2 }, { t: 'bat', n: 4 }], [{ t: 'shaman', n: 1 }, { t: 'goblin', n: 8 }], [{ t: 'boss_goblin', n: 1, boss: true }]]
+      [[{ t: 'goblin', n: 10 }, { t: 'orc', n: 1 }], [{ t: 'orc', n: 2 }, { t: 'garcher', n: 2 }, { t: 'bat', n: 4 }], [{ t: 'shaman', n: 1 }, { t: 'goblin', n: 8 }, { t: 'charger', n: 1 }], [{ t: 'boss_goblin', n: 1, boss: true }]]
     ],
     bridges: [
       [[{ t: 'goblin', n: 6 }], [{ t: 'goblin', n: 8 }]],
       [[{ t: 'goblin', n: 8 }, { t: 'garcher', n: 1 }], [{ t: 'orc', n: 1 }, { t: 'goblin', n: 7 }]],
       [[{ t: 'bat', n: 5 }, { t: 'goblin', n: 7 }], [{ t: 'orc', n: 2 }, { t: 'garcher', n: 2 }], [{ t: 'goblin', n: 10 }]],
-      [[{ t: 'orc', n: 2 }, { t: 'goblin', n: 9 }], [{ t: 'bat', n: 6 }, { t: 'garcher', n: 2 }], [{ t: 'orc', n: 3 }, { t: 'shaman', n: 1 }], [{ t: 'goblin', n: 12 }]],
-      [[{ t: 'goblin', n: 12 }, { t: 'bat', n: 4 }], [{ t: 'orc', n: 4 }, { t: 'garcher', n: 2 }], [{ t: 'dknight', n: 1 }, { t: 'orc', n: 3 }], [{ t: 'goblin', n: 14 }, { t: 'shaman', n: 2 }]],
+      [[{ t: 'orc', n: 2 }, { t: 'goblin', n: 9 }], [{ t: 'bat', n: 6 }, { t: 'garcher', n: 2 }], [{ t: 'orc', n: 3 }, { t: 'shaman', n: 1 }, { t: 'charger', n: 1 }], [{ t: 'goblin', n: 12 }]],
+      [[{ t: 'goblin', n: 12 }, { t: 'bat', n: 4 }], [{ t: 'orc', n: 4 }, { t: 'garcher', n: 2 }], [{ t: 'dknight', n: 1 }, { t: 'orc', n: 3 }, { t: 'icemage', n: 1 }], [{ t: 'goblin', n: 14 }, { t: 'shaman', n: 2 }, { t: 'charger', n: 2 }]],
       [[{ t: 'goblin', n: 12 }, { t: 'orc', n: 2 }], [{ t: 'orc', n: 3 }, { t: 'bat', n: 6 }], [{ t: 'dknight', n: 2 }, { t: 'garcher', n: 2 }], [{ t: 'boss_troll', n: 1, boss: true }, { t: 'goblin', n: 6 }]]
     ],
     fortress: [
       [[{ t: 'goblin', n: 7 }], [{ t: 'goblin', n: 9 }, { t: 'garcher', n: 1 }]],
       [[{ t: 'orc', n: 2 }, { t: 'goblin', n: 7 }], [{ t: 'bat', n: 5 }, { t: 'goblin', n: 8 }]],
       [[{ t: 'goblin', n: 10 }, { t: 'garcher', n: 2 }], [{ t: 'orc', n: 3 }, { t: 'bat', n: 4 }], [{ t: 'dknight', n: 0 + 1 }, { t: 'goblin', n: 9 }]],
-      [[{ t: 'orc', n: 3 }, { t: 'shaman', n: 1 }], [{ t: 'goblin', n: 12 }, { t: 'bat', n: 5 }], [{ t: 'rock', n: 2 }, { t: 'orc', n: 3 }], [{ t: 'dknight', n: 2 }, { t: 'garcher', n: 2 }]],
-      [[{ t: 'goblin', n: 14 }, { t: 'garcher', n: 3 }], [{ t: 'orc', n: 4 }, { t: 'rock', n: 2 }], [{ t: 'bat', n: 8 }, { t: 'shaman', n: 2 }], [{ t: 'dknight', n: 3 }, { t: 'orc', n: 3 }]],
-      [[{ t: 'rock', n: 3 }, { t: 'orc', n: 4 }], [{ t: 'goblin', n: 16 }, { t: 'bat', n: 6 }], [{ t: 'dknight', n: 3 }, { t: 'shaman', n: 2 }], [{ t: 'orc', n: 6 }, { t: 'garcher', n: 3 }]],
+      [[{ t: 'orc', n: 3 }, { t: 'shaman', n: 1 }], [{ t: 'goblin', n: 12 }, { t: 'bat', n: 5 }], [{ t: 'rock', n: 2 }, { t: 'orc', n: 3 }, { t: 'charger', n: 1 }], [{ t: 'dknight', n: 2 }, { t: 'garcher', n: 2 }, { t: 'icemage', n: 1 }]],
+      [[{ t: 'goblin', n: 14 }, { t: 'garcher', n: 3 }, { t: 'charger', n: 1 }], [{ t: 'orc', n: 4 }, { t: 'rock', n: 2 }], [{ t: 'bat', n: 8 }, { t: 'shaman', n: 2 }, { t: 'icemage', n: 2 }], [{ t: 'dknight', n: 3 }, { t: 'orc', n: 3 }]],
+      [[{ t: 'rock', n: 3 }, { t: 'orc', n: 4 }, { t: 'charger', n: 2 }], [{ t: 'goblin', n: 16 }, { t: 'bat', n: 6 }], [{ t: 'dknight', n: 3 }, { t: 'shaman', n: 2 }, { t: 'icemage', n: 2 }], [{ t: 'orc', n: 6 }, { t: 'garcher', n: 3 }]],
       [[{ t: 'goblin', n: 16 }, { t: 'orc', n: 3 }], [{ t: 'dknight', n: 4 }, { t: 'bat', n: 6 }], [{ t: 'rock', n: 3 }, { t: 'shaman', n: 2 }], [{ t: 'boss_knight', n: 1, boss: true }, { t: 'dknight', n: 2 }]]
     ],
     frost: [
@@ -234,8 +360,8 @@ const D = {
       [[{ t: 'orc', n: 2 }, { t: 'garcher', n: 2 }], [{ t: 'bat', n: 6 }, { t: 'goblin', n: 8 }]],
       [[{ t: 'goblin', n: 12 }, { t: 'shaman', n: 1 }], [{ t: 'orc', n: 3 }, { t: 'bat', n: 5 }], [{ t: 'dknight', n: 1 }, { t: 'goblin', n: 10 }]],
       [[{ t: 'rock', n: 2 }, { t: 'orc', n: 3 }], [{ t: 'goblin', n: 14 }, { t: 'bat', n: 6 }], [{ t: 'dknight', n: 2 }, { t: 'garcher', n: 3 }], [{ t: 'shaman', n: 2 }, { t: 'orc', n: 4 }]],
-      [[{ t: 'goblin', n: 16 }, { t: 'garcher', n: 3 }], [{ t: 'dknight', n: 3 }, { t: 'bat', n: 8 }], [{ t: 'rock', n: 3 }, { t: 'shaman', n: 2 }], [{ t: 'orc', n: 6 }, { t: 'bat', n: 6 }]],
-      [[{ t: 'rock', n: 4 }, { t: 'orc', n: 4 }], [{ t: 'dknight', n: 4 }, { t: 'goblin', n: 12 }], [{ t: 'bat', n: 10 }, { t: 'shaman', n: 2 }], [{ t: 'orc', n: 8 }, { t: 'garcher', n: 4 }]],
+      [[{ t: 'goblin', n: 16 }, { t: 'garcher', n: 3 }], [{ t: 'dknight', n: 3 }, { t: 'bat', n: 8 }], [{ t: 'rock', n: 3 }, { t: 'shaman', n: 2 }, { t: 'icemage', n: 2 }], [{ t: 'orc', n: 6 }, { t: 'bat', n: 6 }, { t: 'charger', n: 2 }]],
+      [[{ t: 'rock', n: 4 }, { t: 'orc', n: 4 }, { t: 'charger', n: 2 }], [{ t: 'dknight', n: 4 }, { t: 'goblin', n: 12 }], [{ t: 'bat', n: 10 }, { t: 'shaman', n: 2 }, { t: 'icemage', n: 2 }], [{ t: 'orc', n: 8 }, { t: 'garcher', n: 4 }]],
       [[{ t: 'goblin', n: 18 }, { t: 'dknight', n: 2 }], [{ t: 'rock', n: 4 }, { t: 'bat', n: 8 }], [{ t: 'dknight', n: 5 }, { t: 'shaman', n: 2 }], [{ t: 'boss_frost', n: 1, boss: true }, { t: 'dknight', n: 4 }, { t: 'rock', n: 2 }]]
     ]
   },
@@ -253,7 +379,13 @@ const D = {
     { id: 'mill', name: '황금 풍차', icon: 'p_mill', desc: '풍차 세금 +60%' },
     { id: 'bless', name: '밤의 축복', icon: 'p_bless', desc: '부활 5초 → 2.5초' },
     { id: 'torch', name: '횃불 행렬', icon: 'p_torch', desc: '밤에 적이 8% 느려짐' },
-    { id: 'moat', name: '해자', icon: 'p_moat', desc: '성채로 가는 적이 12% 느려짐' }
+    { id: 'moat', name: '해자', icon: 'p_moat', desc: '성채로 가는 적이 12% 느려짐' },
+    { id: 'oil', name: '끓는 기름', icon: 'p_torch', desc: '성벽 곁의 적에게 2초마다 7 피해' },
+    { id: 'banner', name: '군기', icon: 'p_castle', desc: '영웅 공격력 +15%' },
+    { id: 'drill', name: '훈련', icon: 'p_guard', desc: '수비병 공격력 +30%' },
+    { id: 'frosttrap', name: '서리 함정', icon: 'p_moat', desc: '모든 적 6% 느림 · 성채 근처 12%' },
+    { id: 'luck', name: '행운', icon: 'p_coin', desc: '처치 금화 12% 확률로 2배' },
+    { id: 'spin', name: '소용돌이', icon: 'p_eye', desc: '회전 일격 쿨 -22%' }
   ],
 
   /* ---------------- 왕국 유산 (영구 성장 · 명성) ---------------- */
@@ -264,7 +396,9 @@ const D = {
         { id: 'b_gold', name: '왕의 금고', cost: 40, from: '시작 금화 80', to: '시작 금화 120' },
         { id: 'b_wall', name: '석공의 비밀', cost: 80, req: 'b_gold', from: '성벽 비용 100%', to: '성벽 비용 85%' },
         { id: 'b_castle', name: '성채 보강', cost: 120, req: 'b_gold', from: '성채 HP 260', to: '성채 HP 320' },
-        { id: 'b_t4', name: '왕실 건축술', cost: 280, req: 'b_wall', from: '건물 최대 3단계', to: '건물 최대 4단계' }
+        { id: 'b_t4', name: '왕실 건축술', cost: 280, req: 'b_wall', from: '건물 최대 3단계', to: '건물 최대 4단계' },
+        { id: 'b_cheap', name: '값싼 공사', cost: 90, req: 'b_gold', from: '건설 비용 100%', to: '건설 비용 90%' },
+        { id: 'b_t3cut', name: '숙련된 공정', cost: 110, req: 'b_wall', from: '2단계 비용 100%', to: '2단계 비용 80%' }
       ]
     },
     {
@@ -273,7 +407,9 @@ const D = {
         { id: 'h_hp', name: '기사의 체력', cost: 50, from: '영웅 HP 145', to: '영웅 HP 175' },
         { id: 'h_spin', name: '회전의 달인', cost: 100, req: 'h_hp', from: '회전 일격 기본', to: '피해 +40% · 반경 +12%' },
         { id: 'h_boot', name: '기사의 발놀림', cost: 80, req: 'h_hp', from: '이동 속도 100%', to: '이동 속도 110%' },
-        { id: 'h_xp', name: '전장의 교훈', cost: 150, req: 'h_spin', from: '경험치 100%', to: '경험치 125%' }
+        { id: 'h_xp', name: '전장의 교훈', cost: 150, req: 'h_spin', from: '경험치 100%', to: '경험치 125%' },
+        { id: 'h_crit', name: '급소 감각', cost: 90, req: 'h_hp', from: '치명타 0%', to: '치명타 +10%' },
+        { id: 'h_regen', name: '기사의 재생', cost: 130, req: 'h_spin', from: '회복 없음', to: '4초마다 HP +3' }
       ]
     },
     {
@@ -282,7 +418,9 @@ const D = {
         { id: 'e_tax', name: '풍차 개혁', cost: 60, from: '풍차 세금 100%', to: '풍차 세금 125%' },
         { id: 'e_kill', name: '전리품', cost: 90, req: 'e_tax', from: '처치 금화 100%', to: '처치 금화 115%' },
         { id: 'e_dawn', name: '왕실 세리', cost: 120, req: 'e_tax', from: '아침 세금 20', to: '아침 세금 35' },
-        { id: 'e_perk', name: '왕의 회의', cost: 150, req: 'e_kill', from: '특전 3택 1', to: '특전 4택 1' }
+        { id: 'e_perk', name: '왕의 회의', cost: 150, req: 'e_kill', from: '특전 3택 1', to: '특전 4택 1' },
+        { id: 'e_dawn2', name: '황금 새벽', cost: 140, req: 'e_dawn', from: '아침 세금 35', to: '아침 세금 50' },
+        { id: 'e_fame', name: '왕국의 명성', cost: 170, req: 'e_dawn', from: '명성 100%', to: '명성 120%' }
       ]
     }
   ],
@@ -328,11 +466,17 @@ const D = {
     { id: 'endless20', name: '스무 밤', desc: '무한 밤 20일 생존' },
     { id: 'mutant', name: '변형 속에서', desc: '변형이 깔린 밤을 지켜낸다' },
     { id: 'purist', name: '유산 없이', desc: '유산을 하나도 해금하지 않고 전장을 클리어' },
-    { id: 'flawless5', name: '다섯 번의 무결', desc: '무결의 밤을 5번 넘긴다' }
+    { id: 'flawless5', name: '다섯 번의 무결', desc: '무결의 밤을 5번 넘긴다' },
+    { id: 'branch_thorn', name: '가시밭길', desc: '가시 성벽을 완성한다' },
+    { id: 'branch_light', name: '성광', desc: '성광 방벽을 완성한다' },
+    { id: 'branch_royal', name: '왕관의 풍차', desc: '왕실 대풍차를 완성한다' },
+    { id: 'branch_supply', name: '보급의 바람', desc: '군수 풍차를 완성한다' },
+    { id: 'slot_bonus', name: '터를 살려서', desc: '자리 성격에 맞는 건물을 세운다' },
+    { id: 'all_kinds', name: '세 가지 터', desc: '길목·고지대·풍요의 터에 각각 맞는 건물을 세운다' }
   ],
 
   /* ---------------- 도감 ---------------- */
-  CODEX_ORDER: ['goblin', 'garcher', 'orc', 'bat', 'shaman', 'rock', 'dknight', 'boss_goblin', 'boss_troll', 'boss_knight', 'boss_frost'],
+  CODEX_ORDER: ['goblin', 'garcher', 'orc', 'bat', 'shaman', 'rock', 'dknight', 'charger', 'icemage', 'boss_goblin', 'boss_troll', 'boss_knight', 'boss_frost'],
 
   COACH: {
     slot: '빛나는 자리를 눌러 성벽을 세우세요',
@@ -349,10 +493,20 @@ D.bf = function (id) {
   return D.BATTLEFIELDS[0];
 };
 
-/* 건물의 현재 수치. tier 4는 D.T4 + 분기 t4 보정을 읽는다 */
-D.bstat = function (b, perks) {
+/* 자리 성격 헬퍼 */
+D.slotKind = function (k) { return D.SLOT_KIND[k] || D.SLOT_KIND.choke; };
+/* 이 자리에 이 건물을 지으면 보너스가 붙는가 */
+D.slotBonus = function (kind, type) {
+  var sk = D.SLOT_KIND[kind];
+  return (sk && sk.types && sk.types[type]) ? sk : null;
+};
+
+/* 건물의 현재 수치. tier 4는 D.T4 + 분기 t4 보정을 읽는다.
+   slot 은 자리 성격(choke/high/fertile) — b.slot 이 있으면 그것을 쓴다. */
+D.bstat = function (b, perks, leg, slot) {
   var base = D.BUILD[b.type];
   var t = Math.min(2, b.tier - 1);
+  slot = slot || b.slot || null;
   var st = {
     name: base.name, maxhp: base.maxhp[t], radius: base.radius,
     thorns: (base.thorns ? base.thorns[t] : 0),
@@ -364,7 +518,8 @@ D.bstat = function (b, perks) {
     guardHp: base.guardHp ? base.guardHp[t] : 0,
     guardDmg: base.guardDmg ? base.guardDmg[t] : 0,
     guardCd: 1.0, guardSpd: 52, guardR: 13,
-    splash: 0, burn: 0, pierce: 0, hits: 1
+    splash: 0, burn: 0, pierce: 0, hits: 1,
+    auraSlow: 0, auraR: 0, heal: 0, healR: 0, auraHaste: 0
   };
   if (b.tier >= 4 && D.T4[b.type]) {
     var q = D.T4[b.type];
@@ -386,8 +541,21 @@ D.bstat = function (b, perks) {
   if ((b.type === 'tower') && P.watch) { st.range = Math.round(st.range * 1.10); }
   if (b.type === 'barracks') {
     if (P.garrison) { st.guards += 1; st.guardHp = Math.round(st.guardHp * 1.2); }
+    if (P.drill) { st.guardDmg = Math.round(st.guardDmg * 1.3); }
   }
   if (b.type === 'mill' && P.mill) { st.tax = Math.round(st.tax * 1.6); }
+  if (b.type === 'mill' && leg && leg.e_tax) { st.tax = Math.round(st.tax * 1.25); }
+  /* 자리 성격 보너스 — 맞는 자리에 지으면 붙는다 */
+  if (slot) {
+    if (slot.kind === 'choke' && (b.type === 'wall' || b.type === 'barracks')) {
+      st.maxhp = Math.round(st.maxhp * 1.20);
+    } else if (slot.kind === 'high' && b.type === 'tower') {
+      st.range = Math.round(st.range * 1.15);
+      st.dmg = Math.max(1, Math.round(st.dmg * 1.10));
+    } else if (slot.kind === 'fertile' && b.type === 'mill') {
+      st.tax = Math.round(st.tax * 1.25);
+    }
+  }
   return st;
 };
 
@@ -397,6 +565,7 @@ D.buildCost = function (type, leg) {
   if (!base) return 0;
   var c = base.cost[0];
   if (type === 'wall' && leg && leg.b_wall) c = Math.round(c * 0.85);
+  if (leg && leg.b_cheap) c = Math.round(c * 0.90);
   return c;
 };
 
@@ -406,10 +575,23 @@ D.upgradeCost = function (b, leg) {
   if (b.tier >= 4) return 0;
   var c = b.tier >= 3 ? (D.T4_COST[b.type] || 0) : base.cost[b.tier];
   if (b.type === 'wall' && leg && leg.b_wall) c = Math.round(c * 0.85);
+  if (b.tier === 1 && leg && leg.b_t3cut) c = Math.round(c * 0.80);
+  if (leg && leg.b_cheap) c = Math.round(c * 0.90);
   return c;
 };
 
 /* 유산 노드 찾기 */
+/* 옛 저장의 건물 id('n0', 'e4' …) → 그 시절 좌표 */
+D.legacySlotPos = function (bfId, id) {
+  var tbl = D.LEGACY_SLOTS[bfId];
+  if (!tbl) return null;
+  var m = String(id).match(/(\d+)$/);
+  if (!m) return null;
+  var i = parseInt(m[1], 10);
+  var p = tbl[i];
+  return p ? { x: p[0], y: p[1] } : null;
+};
+
 D.legNode = function (id) {
   for (var i = 0; i < D.LEGACY_BRANCHES.length; i++) {
     var ns = D.LEGACY_BRANCHES[i].nodes;
@@ -447,7 +629,7 @@ D.scaleFor = function (bfId, night) {
   var mul = 1;
   if (bfId === 'bridges') mul = 1.12;
   if (bfId === 'fortress') mul = 1.2;
-  if (bfId === 'frost') mul = 1.38;
+  if (bfId === 'frost') mul = 1.30;
   mul *= 1 + Math.max(0, night - 1) * 0.08;
   return mul;
 };

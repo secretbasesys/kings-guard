@@ -412,116 +412,278 @@ const R = (function () {
   }
 
   /* ---------------- 렌더 ---------------- */
+  function hardReset() {
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = 'transparent';
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+  }
+
+  let drawErr = null;
+  function drawStep(fn) {
+    try { fn(); }
+    catch (e) {
+      if (!drawErr) { drawErr = e; if (window.console) console.error('KG draw error', e); }
+      try { hardReset(); } catch (e2) { }
+    }
+  }
+
   function render() {
     if (!ctx) return;
     const st = G.S;
     const t = st.t;
     if (groundKey !== st.bf + 'x' + cv.width) buildGround();
 
+    // 매 프레임 캔버스 상태를 확실히 되돌린다 — 예외로 save/restore 가 어긋나도
+    // translate/clip 이 누적되어 화면이 돌아가는 일이 없게 한다.
+    hardReset();
     ctx.save();
-    // 화면 흔들림
-    const sh = st.shake;
-    if (sh > 0) {
-      const a = sh * sh * 9;
-      ctx.translate((Math.random() - 0.5) * a, (Math.random() - 0.5) * a);
-    }
-    ctx.fillStyle = '#0b1410';
-    ctx.fillRect(-20, -20, cw + 40, ch + 40);
+    try {
+      // 화면 흔들림: 프레임당 한 번만 계산해 모든 단계가 같은 값을 쓴다
+      const sh = (isFinite(st.shake) && st.shake > 0) ? st.shake : 0;
+      const shx = sh > 0 ? (Math.random() - 0.5) * sh * sh * 9 : 0;
+      const shy = sh > 0 ? (Math.random() - 0.5) * sh * sh * 9 : 0;
+      ctx.translate(shx, shy);
 
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(0, 0, cw, ch, Math.min(14, cw * 0.04));
-    else ctx.rect(0, 0, cw, ch);
-    ctx.clip();
+      ctx.fillStyle = '#0b1410';
+      ctx.fillRect(-20, -20, cw + 40, ch + 40);
 
-    if (ground) ctx.drawImage(ground, 0, 0, cw, ch);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(0, 0, cw, ch, Math.min(14, cw * 0.04));
+      else ctx.rect(0, 0, cw, ch);
+      ctx.clip();
 
-    // 낮 황금빛
-    const day = 1 - st.blend;
-    if (day > 0.01) {
-      ctx.fillStyle = 'rgba(255,200,120,' + (0.07 * day) + ')';
-      ctx.fillRect(0, 0, cw, ch);
-    }
-    // 밤 색조
-    if (st.blend > 0.01) {
-      ctx.fillStyle = 'rgba(14,22,52,' + (0.56 * st.blend) + ')';
-      ctx.fillRect(0, 0, cw, ch);
-      ctx.fillStyle = 'rgba(30,40,90,' + (0.12 * st.blend) + ')';
-      ctx.fillRect(0, 0, cw, ch);
-    }
+      if (ground) ctx.drawImage(ground, 0, 0, cw, ch);
 
-    // 무한 밤 변형: 안개
-    if (st.mut && st.mut.id === 'fog' && st.blend > 0.02) {
-      for (let i = 0; i < 3; i++) {
-        const cx = ((st.t * (9 + i * 4) + i * 320) % (cw + 320)) - 160;
-        const cy = ch * (0.32 + i * 0.2);
-        const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, cw * 0.52);
-        rg.addColorStop(0, 'rgba(200,225,255,' + (0.09 + i * 0.02) + ')');
-        rg.addColorStop(1, 'rgba(200,225,255,0)');
-        ctx.fillStyle = rg; ctx.fillRect(0, 0, cw, ch);
+      // 낮 황금빛
+      const day = 1 - st.blend;
+      if (day > 0.01) {
+        ctx.fillStyle = 'rgba(255,200,120,' + (0.07 * day) + ')';
+        ctx.fillRect(0, 0, cw, ch);
       }
+      // 밤 색조
+      if (st.blend > 0.01) {
+        ctx.fillStyle = 'rgba(14,22,52,' + (0.56 * st.blend) + ')';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.fillStyle = 'rgba(30,40,90,' + (0.12 * st.blend) + ')';
+        ctx.fillRect(0, 0, cw, ch);
+      }
+
+      // 무한 밤 변형: 안개
+      if (st.mut && st.mut.id === 'fog' && st.blend > 0.02) {
+        for (let i = 0; i < 3; i++) {
+          const cx = ((st.t * (9 + i * 4) + i * 320) % (cw + 320)) - 160;
+          const cy = ch * (0.32 + i * 0.2);
+          const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, cw * 0.52);
+          rg.addColorStop(0, 'rgba(200,225,255,' + (0.09 + i * 0.02) + ')');
+          rg.addColorStop(1, 'rgba(200,225,255,0)');
+          ctx.fillStyle = rg; ctx.fillRect(0, 0, cw, ch);
+        }
+      }
+
+      // 단계별 격리 — 한 연출이 예외로 터져도 나머지 화면은 계속 그린다
+      drawStep(function () { drawSlots(t); });
+      drawStep(function () { drawCourtyard(t); });
+      drawStep(function () { drawLaneTelegraph(t); });
+      drawStep(function () { drawAmbient(t); });
+
+      // 유닛 정렬
+      const items = [];
+      st.slots.forEach(s => { if (s.b) items.push({ y: s.b.y, k: 'b', o: s.b }); });
+      items.push({ y: D.CASTLE.y + 34, k: 'castle', o: null });
+      st.allies.forEach(a => items.push({ y: a.y, k: 'ally', o: a }));
+      st.enemies.forEach(e => items.push({ y: e.y, k: 'enemy', o: e }));
+      if (st.hero) items.push({ y: st.hero.y, k: 'hero', o: st.hero });
+      items.sort((a, b) => a.y - b.y);
+
+      items.forEach(it => {
+        drawStep(function () {
+          if (it.k === 'b') drawBuilding(it.o, t);
+          else if (it.k === 'castle') drawCastle(t);
+          else if (it.k === 'ally') drawAlly(it.o, t);
+          else if (it.k === 'enemy') drawEnemy(it.o, t);
+          else if (it.k === 'hero') drawHero(it.o, t);
+        });
+      });
+
+      drawStep(drawShots);
+      drawStep(drawSlashes);
+      drawStep(drawParts);
+      drawStep(drawCoins);
+      drawStep(drawRings);
+      drawStep(drawTexts);
+
+      // 밤 광원
+      if (st.blend > 0.02) drawStep(function () { drawLights(t); });
+
+      // 전체 어둡기(유닛도 살짝)
+      if (st.blend > 0.02) {
+        ctx.fillStyle = 'rgba(10,16,40,' + (0.2 * st.blend) + ')';
+        ctx.fillRect(0, 0, cw, ch);
+      }
+
+      // 성채 피격 붉은 비네트
+      if (st.castle.flash > 0) {
+        const a = st.castle.flash;
+        const g2 = ctx.createRadialGradient(cw / 2, ch / 2, cw * 0.2, cw / 2, ch / 2, cw * 0.7);
+        g2.addColorStop(0, 'rgba(255,60,40,0)');
+        g2.addColorStop(1, 'rgba(255,50,30,' + (0.5 * a) + ')');
+        ctx.fillStyle = g2; ctx.fillRect(0, 0, cw, ch);
+      }
+
+      if (st.hintSlot) {
+        const hs = st.slots.find(s2 => s2.id === st.hintSlot);
+        if (hs) {
+          const [hx, hy] = w2s(hs.x, hs.y);
+          drawStep(function () {
+            drawHintArrow(hx, hy - 20 * px - 8 + Math.sin(t * 6) * 3, Math.max(1.0, px * 0.55));
+          });
+        }
+      }
+      drawStep(drawJoystick);
+
+      // 모서리 프레임
+      ctx.strokeStyle = 'rgba(255,235,190,.18)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, cw - 2, ch - 2);
+    } finally {
+      try { ctx.restore(); } catch (e) { }
+      hardReset();
     }
+  }
+  /* ---------------- 건설 터 (기초 석대) ----------------
+     v1.4.0: 허공의 회색 타원·점선·깃발을 버리고 땅에 박힌 픽셀 석재 기초로.
+     자리 성격(choke/high/fertile)은 테 두르는 색 · 바닥 문양 · 형태로 구분된다. */
+  const SLOT_PAL = {
+    plains: { edge: '#3c3122', edgeLo: '#2c2418', ring: '#d9caa4', ringHi: '#f1e6c6', inner: '#7d6a48', innerLo: '#6a593c', joint: '#54462e' },
+    bridges: { edge: '#332618', edgeLo: '#241a10', ring: '#c9a978', ringHi: '#e8cb9c', inner: '#7b5f3c', innerLo: '#684e30', joint: '#4e3b24' },
+    fortress: { edge: '#1d1514', edgeLo: '#120d0c', ring: '#8f7570', ringHi: '#b79c96', inner: '#4f3a36', innerLo: '#3e2c29', joint: '#2e211f' },
+    frost: { edge: '#3d4e61', edgeLo: '#2b3746', ring: '#cfe0f0', ringHi: '#f0f8ff', inner: '#8ba2ba', innerLo: '#7690a9', joint: '#5f748b' }
+  };
+  const SLOT_ACC = { choke: '#e2704e', high: '#57b6ff', fertile: '#f0be3c' };
+  const SLOT_GLYPH = {
+    choke: ['11111', '11111', '01110', '00100'],
+    high: ['00100', '01110', '11111', '11111'],
+    fertile: ['00100', '01110', '00100', '00100']
+  };
 
-    drawSlots(t);
-    drawCourtyard(t);
-    drawLaneTelegraph(t);
-    drawAmbient(t);
+  function mixHex(a, b, t) {
+    function pc(h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+    const pa = pc(a), pb = pc(b);
+    return '#' + pa.map(function (v, i) {
+      return Math.max(0, Math.min(255, Math.round(v + (pb[i] - v) * t))).toString(16).padStart(2, '0');
+    }).join('');
+  }
 
-    // 유닛 정렬
-    const items = [];
-    st.slots.forEach(s => { if (s.b) items.push({ y: s.b.y, k: 'b', o: s.b }); });
-    items.push({ y: D.CASTLE.y + 34, k: 'castle', o: null });
-    st.allies.forEach(a => items.push({ y: a.y, k: 'ally', o: a }));
-    st.enemies.forEach(e => items.push({ y: e.y, k: 'enemy', o: e }));
-    if (st.hero) items.push({ y: st.hero.y, k: 'hero', o: st.hero });
-    items.sort((a, b) => a.y - b.y);
+  /* 스타디움(둥근 사각) 픽셀 채우기: 가운데는 평평하고 위아래 모서리만 둥글다 */
+  function pxStadium(cx, cy, rx, ry, col, flat) {
+    if (!isFinite(cx) || !isFinite(cy) || !(rx > 0) || !(ry > 0.5)) return;
+    flat = flat == null ? 0.5 : flat;
+    ctx.fillStyle = col;
+    const y0 = Math.ceil(cy - ry), y1 = Math.floor(cy + ry);
+    for (let yy = y0; yy <= y1; yy++) {
+      const t = Math.abs((yy - cy) / ry);
+      let f = 1;
+      if (t > flat) f = Math.sqrt(Math.max(0, 1 - Math.pow((t - flat) / (1 - flat), 2)));
+      const xx = rx * f;
+      if (xx < 0.6) continue;
+      ctx.fillRect(Math.round(cx - xx), yy, Math.round(xx * 2), 1);
+    }
+  }
 
-    items.forEach(it => {
-      if (it.k === 'b') drawBuilding(it.o, t);
-      else if (it.k === 'castle') drawCastle(t);
-      else if (it.k === 'ally') drawAlly(it.o, t);
-      else if (it.k === 'enemy') drawEnemy(it.o, t);
-      else if (it.k === 'hero') drawHero(it.o, t);
+  function drawDais(s, x, y, pal0, day, on, built) {
+    const k = px;
+    const kind = (s.kind && SLOT_ACC[s.kind]) ? s.kind : 'choke';
+    const acc = SLOT_ACC[kind];
+    const pal = Object.assign({}, pal0, {
+      ring: mixHex(pal0.ring, acc, 0.30),
+      ringHi: mixHex(pal0.ringHi, acc, 0.16)
     });
-
-    drawShots();
-    drawSlashes();
-    drawParts();
-    drawCoins();
-    drawRings();
-    drawTexts();
-
-    // 밤 광원
-    if (st.blend > 0.02) drawLights(t);
-
-    // 전체 어둡기(유닛도 살짝)
-    if (st.blend > 0.02) {
-      ctx.fillStyle = 'rgba(10,16,40,' + (0.2 * st.blend) + ')';
-      ctx.fillRect(0, 0, cw, ch);
+    const rx = 16 * k, ry = 7.5 * k;
+    ctx.save();
+    // 그림자
+    pxStadium(x, y + 3.0 * k, rx, ry * 0.9, 'rgba(6,10,7,.34)', 0.55);
+    // 바깥 어두운 선
+    pxStadium(x, y + 0.7 * k, rx + 0.7 * k, ry * 0.94, pal.edgeLo, 0.55);
+    // 앞면 두께
+    pxStadium(x, y + 1.7 * k, rx, ry * 0.88, pal.edge, 0.55);
+    // 석재 테
+    pxStadium(x, y, rx, ry * 0.82, pal.ring, 0.55);
+    pxStadium(x, y - 0.8 * k, rx - 1.3 * k, ry * 0.68, pal.ringHi, 0.55);
+    pxStadium(x, y - 0.1 * k, rx - 3.0 * k, ry * 0.52, pal.ring, 0.55);
+    // 안쪽 바닥
+    pxStadium(x, y - 0.2 * k, rx - 4.0 * k, ry * 0.44, pal.inner, 0.55);
+    pxStadium(x, y - 1.0 * k, rx - 5.2 * k, ry * 0.32, pal.innerLo, 0.55);
+    // 바닥 이음선
+    ctx.fillStyle = pal.joint;
+    const jy = Math.round(y - 0.2 * k);
+    ctx.fillRect(Math.round(x - rx * 0.62), jy, Math.round(rx * 0.34), Math.max(1, Math.round(0.5 * k)));
+    ctx.fillRect(Math.round(x + rx * 0.24), jy, Math.round(rx * 0.34), Math.max(1, Math.round(0.5 * k)));
+    // 테의 돌 홈
+    const N = 11;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * 6.283 + 0.28;
+      const bx = x + Math.cos(a) * (rx - 1.5 * k);
+      const by = y + Math.sin(a) * (ry - 0.7 * k) - 0.5 * k;
+      ctx.fillStyle = pal.edge;
+      ctx.fillRect(Math.round(bx), Math.round(by), Math.max(1, Math.round(0.55 * k)), Math.max(1, Math.round(1.3 * k)));
     }
-
-    // 성채 피격 붉은 비네트
-    if (st.castle.flash > 0) {
-      const a = st.castle.flash;
-      const g2 = ctx.createRadialGradient(cw / 2, ch / 2, cw * 0.2, cw / 2, ch / 2, cw * 0.7);
-      g2.addColorStop(0, 'rgba(255,60,40,0)');
-      g2.addColorStop(1, 'rgba(255,50,30,' + (0.5 * a) + ')');
-      ctx.fillStyle = g2; ctx.fillRect(0, 0, cw, ch);
-    }
-
-    if (st.hintSlot) {
-      const hs = st.slots.find(s2 => s2.id === st.hintSlot);
-      if (hs) {
-        const [hx, hy] = w2s(hs.x, hs.y);
-        drawHintArrow(hx, hy - 44 * S + Math.sin(t * 6) * 3, Math.max(1.0, px * 0.55));
+    // 자리 성격별 바닥 처리
+    if (kind === 'high') {
+      // 뒤쪽 한 단 높은 석축 = 고지대
+      pxStadium(x, y - 4.6 * k, rx - 6.2 * k, 1.7 * k, pal.ringHi, 0.2);
+    } else if (kind === 'fertile') {
+      for (let i = -1; i <= 1; i++) {
+        const gx = Math.round(x + i * 8.5 * k), gy = Math.round(y + 2.6 * k);
+        ctx.fillStyle = '#d9ab3e';
+        ctx.fillRect(gx, gy - Math.round(2.4 * k), Math.max(1, Math.round(0.6 * k)), Math.max(2, Math.round(2.4 * k)));
+        ctx.fillStyle = '#ffeaa0';
+        ctx.fillRect(gx - Math.round(0.7 * k), gy - Math.round(2.4 * k), Math.max(1, Math.round(0.6 * k)), Math.max(1, Math.round(1.1 * k)));
+        ctx.fillRect(gx + Math.round(0.7 * k), gy - Math.round(1.6 * k), Math.max(1, Math.round(0.6 * k)), Math.max(1, Math.round(1.1 * k)));
       }
+    } else {
+      // 길목 터: 좌우에 낮은 차단 말뚝
+      [-1, 1].forEach(function (sd) {
+        const bx = Math.round(x + sd * (rx - 3.2 * k)), by = Math.round(y + 3.0 * k);
+        ctx.fillStyle = pal.edge;
+        ctx.fillRect(bx - Math.round(0.55 * k), by - Math.round(5.0 * k), Math.max(2, Math.round(1.1 * k)), Math.round(5.0 * k));
+        ctx.fillStyle = acc;
+        ctx.fillRect(bx - Math.round(0.55 * k), by - Math.round(5.8 * k), Math.max(2, Math.round(1.1 * k)), Math.max(1, Math.round(0.8 * k)));
+      });
     }
-    drawJoystick();
-
-    // 모서리 프레임
-    ctx.strokeStyle = 'rgba(255,235,190,.18)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, cw - 2, ch - 2);
-
+    if (!built) {
+      // 자리 문양(각인)
+      const g = SLOT_GLYPH[kind];
+      const cell = Math.max(1.6, k * 1.05);
+      const gw = 5 * cell, gh = 4 * cell;
+      const gx0 = x - gw / 2, gy0 = y - 2.4 * k - gh / 2;
+      for (let r2 = 0; r2 < g.length; r2++) {
+        for (let c2 = 0; c2 < 5; c2++) {
+          if (g[r2][c2] !== '1') continue;
+          ctx.fillStyle = 'rgba(18,12,8,.5)';
+          ctx.fillRect(Math.round(gx0 + c2 * cell) + 1, Math.round(gy0 + r2 * cell) + 1, Math.ceil(cell), Math.ceil(cell));
+          ctx.fillStyle = acc;
+          ctx.fillRect(Math.round(gx0 + c2 * cell), Math.round(gy0 + r2 * cell), Math.ceil(cell), Math.ceil(cell));
+        }
+      }
+      // + 버튼
+      const pr = 2.7 * k, py0 = y + 4.9 * k;
+      ctx.fillStyle = on ? 'rgba(52,74,44,.97)' : 'rgba(26,34,22,.95)';
+      ctx.beginPath(); ctx.arc(x, py0, pr, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = on ? 'rgba(255,248,214,.98)' : 'rgba(238,226,184,.62)';
+      ctx.lineWidth = Math.max(1, 0.55 * k);
+      ctx.beginPath(); ctx.arc(x, py0, pr, 0, 6.283); ctx.stroke();
+      const arm = 1.5 * k, th = Math.max(1, 0.72 * k);
+      ctx.fillStyle = on ? '#fffbe8' : '#ffeec0';
+      ctx.fillRect(Math.round(x - arm), Math.round(py0 - th / 2), Math.round(arm * 2), Math.round(th));
+      ctx.fillRect(Math.round(x - th / 2), Math.round(py0 - arm), Math.round(th), Math.round(arm * 2));
+    }
     ctx.restore();
   }
 
@@ -529,59 +691,25 @@ const R = (function () {
     const st = G.S;
     const day = 1 - st.blend;
     if (day < 0.25) return;
+    const pal = SLOT_PAL[st.bf === 'endless' ? 'plains' : st.bf] || SLOT_PAL.plains;
     st.slots.forEach(s => {
-      if (s.b) return;
       const [x, y] = w2s(s.x, s.y);
-      const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + s.glow);
-      const k = px * 0.5 * PAD_SCALE;
+      if (!isFinite(x) || !isFinite(y)) return;
       const on = pressId === s.id;
-      const bump = on ? 1.07 : 1;
+      const hint = st.hintSlot === s.id;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.6 + (s.glow || 0));
+      const alpha = Math.min(1, day * 1.25);
       ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(bump, bump);
-      ctx.globalAlpha = Math.min(1, day * 1.2);
-      // 땅 패드 + 금빛 점선 링
-      ctx.fillStyle = on ? 'rgba(255,232,158,.20)' : 'rgba(24,34,20,.30)';
-      ctx.beginPath(); ctx.ellipse(0, 0, 26 * k, 11 * k, 0, 0, 6.283); ctx.fill();
-      if (on) {
-        ctx.fillStyle = 'rgba(255,238,184,.16)';
-        ctx.beginPath(); ctx.ellipse(0, 0, 30 * k, 13 * k, 0, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = alpha;
+      if (on) { ctx.translate(x, y); ctx.scale(1.05, 1.05); ctx.translate(-x, -y); }
+      drawDais(s, x, y, pal, day, on, !!s.b);
+      // 금빛 테두리는 누르거나 힌트일 때만
+      if (on || hint) {
+        ctx.globalAlpha = (on ? 0.95 : 0.42 + 0.42 * pulse) * alpha;
+        ctx.strokeStyle = '#ffe9a8';
+        ctx.lineWidth = Math.max(1.4, 1.0 * px);
+        ctx.beginPath(); ctx.ellipse(x, y + 0.2 * px, 16 * px, 7.4 * px, 0, 0, 6.283); ctx.stroke();
       }
-      ctx.setLineDash([3 * k, 3 * k]);
-      ctx.lineDashOffset = -t * 6 * k;
-      ctx.strokeStyle = 'rgba(255,225,150,' + (on ? 1 : (0.45 + 0.35 * pulse)) + ')';
-      ctx.lineWidth = Math.max(1.2, 1.3 * k);
-      ctx.beginPath(); ctx.ellipse(0, 0, 24 * k, 10 * k, 0, 0, 6.283); ctx.stroke();
-      ctx.setLineDash([]);
-      // 깃발 말뚝
-      const wave = Math.sin(t * 3.2 + s.glow) * 1.2 * k;
-      ctx.strokeStyle = '#3a2a16'; ctx.lineWidth = Math.max(1.4, 1.5 * k);
-      ctx.beginPath(); ctx.moveTo(0, -1); ctx.lineTo(0, -19 * k); ctx.stroke();
-      ctx.strokeStyle = '#a8813f'; ctx.lineWidth = Math.max(1, 1.0 * k);
-      ctx.beginPath(); ctx.moveTo(-0.6 * k, -1); ctx.lineTo(-0.6 * k, -19 * k); ctx.stroke();
-      ctx.fillStyle = '#ffd964';
-      ctx.beginPath();
-      ctx.moveTo(0.8 * k, -19 * k);
-      ctx.lineTo(11 * k, -16 * k + wave);
-      ctx.lineTo(11 * k, -10 * k + wave);
-      ctx.lineTo(0.8 * k, -9 * k);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#b8862a';
-      ctx.beginPath(); ctx.arc(0, -19 * k, 1.6 * k, 0, 6.283); ctx.fill();
-      // + 배지
-      const bw = 8.5 * k;
-      ctx.fillStyle = on ? 'rgba(34,54,30,.88)' : 'rgba(12,22,14,.72)';
-      ctx.strokeStyle = 'rgba(255,236,180,' + (on ? 1 : (0.75 + 0.25 * pulse)) + ')';
-      ctx.lineWidth = Math.max(1.1, 1.1 * k);
-      ctx.beginPath(); ctx.arc(0, 0, bw, 0, 6.283); ctx.fill(); ctx.stroke();
-      if (on) {
-        ctx.strokeStyle = 'rgba(255,238,184,.55)';
-        ctx.beginPath(); ctx.arc(0, 0, bw * 1.32, 0, 6.283); ctx.stroke();
-      }
-      const cx0 = 3.6 * k;
-      ctx.fillStyle = on ? '#fffbe8' : '#ffeeb8';
-      ctx.fillRect(-cx0, -1.1 * k, cx0 * 2, 2.2 * k);
-      ctx.fillRect(-1.1 * k, -cx0, 2.2 * k, cx0 * 2);
       ctx.restore();
     });
     ctx.globalAlpha = 1;
@@ -592,7 +720,9 @@ const R = (function () {
     const bf = G.S.bf === 'endless' ? 'plains' : G.S.bf;
     const [cx, cy] = w2s(D.CASTLE.x, D.CASTLE.y + 30);
     const rx = 215 * S, ry = 92 * S;
+    if (!isFinite(cx) || !isFinite(cy)) return;
     ctx.save();
+    try {
     const courtC = bf === 'fortress' ? 'rgba(58,44,40,.92)' : bf === 'frost' ? 'rgba(214,228,241,.95)' : 'rgba(150,124,82,.92)';
     ctx.fillStyle = courtC;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 6.283); ctx.fill();
@@ -617,18 +747,21 @@ const R = (function () {
         ctx.fillRect(gx - 9 * S, cy - 26 * S + i * 9 * S, 18 * S, 7 * S);
       }
     });
-    ctx.restore();
+    } finally { ctx.restore(); }
   }
 
   function drawHintArrow(x, y, s) {
-    ctx.save(); ctx.translate(x, y);
+    if (!isFinite(x) || !isFinite(y) || !isFinite(s)) return;
+    ctx.save();
+    try {
+    ctx.translate(x, y);
     ctx.fillStyle = '#ffe89a';
     ctx.strokeStyle = 'rgba(60,40,10,.55)'; ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, 12 * s); ctx.lineTo(-9 * s, 0); ctx.lineTo(-3 * s, 0);
     ctx.lineTo(-3 * s, -12 * s); ctx.lineTo(3 * s, -12 * s); ctx.lineTo(3 * s, 0);
     ctx.lineTo(9 * s, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.restore();
+    } finally { ctx.restore(); }
   }
 
   function drawLaneTelegraph(t) {
@@ -663,6 +796,7 @@ const R = (function () {
 
   function drawHero(h, t) {
     const [x, y] = w2s(h.x, h.y);
+    if (!isFinite(x) || !isFinite(y)) return;
     if (h.dead) {
       const [cx, cy] = w2s(D.CASTLE.x, D.CASTLE.y + 90);
       const k = 1 - Math.max(0, h.respawn) / (G.S.perks.bless ? 2.5 : 5);
@@ -672,7 +806,7 @@ const R = (function () {
     }
     const flick = h.invuln > 0 && Math.floor(t * 18) % 2 === 0;
     shadow(x, y, 10 * S, 4.2 * S, 0.32);
-    const w = G.S.weapon === 'great' ? 'hero_great' : (G.S.weapon === 'bow' ? 'hero_bow' : 'hero_sword');
+    const w = SP.spec['hero_' + (G.S.weapon || 'sword')] ? ('hero_' + (G.S.weapon || 'sword')) : 'hero_sword';
     SP.draw(ctx, w, x, y, px, {
       moving: h.moving, phase: h.phase, atk: h.atk,
       flash: h.flash > 0, alpha: flick ? 0.45 : 1, dir: h.dir < 0 ? -1 : 1
@@ -692,6 +826,7 @@ const R = (function () {
 
   function drawEnemy(e) {
     const [x, y] = w2s(e.x, e.y);
+    if (!isFinite(x) || !isFinite(y)) return;
     const p = px;
     shadow(x, y, e.r * S * 1.05, e.r * S * 0.42, 0.30);
     const gy = e.def.id === 'bat' ? y - 30 * S + Math.sin(e.phase * 4) * 3 * S : y;
@@ -706,15 +841,20 @@ const R = (function () {
       ctx.fillRect(x - 2 * S, gy - s.h - 10 * S + Math.sin(e.phase * 2) * 2 * S, Math.max(1, 2 * S), Math.max(2, 4 * S));
     }
     ctx.save();
-    if (e.burnT > 0) {
-      ctx.shadowColor = 'rgba(255,140,60,.75)';
-      ctx.shadowBlur = 10;
+    try {
+      if (e.burnT > 0) {
+        ctx.shadowColor = 'rgba(255,140,60,.75)';
+        ctx.shadowBlur = 10;
+      }
+      SP.draw(ctx, e.def.spr, x, gy, p, {
+        moving: e.moving, phase: e.phase, flash: e.flash > 0, dir: e.dir < 0 ? -1 : 1,
+        atk: e.atkCd < 0.18 ? 1 - e.atkCd / 0.18 : 0
+      });
+    } finally { ctx.restore(); }
+    if (e.def.ice) {
+      const sz = SP.size(e.def.spr, p) || { w: 24, h: 30 };
+      SP.orb(ctx, S * 2.0, x, gy - sz.h * 0.55, 16, 'rgba(170,220,255,.55)', 0.5);
     }
-    SP.draw(ctx, e.def.spr, x, gy, p, {
-      moving: e.moving, phase: e.phase, flash: e.flash > 0, dir: e.dir < 0 ? -1 : 1,
-      atk: e.atkCd < 0.18 ? 1 - e.atkCd / 0.18 : 0
-    });
-    ctx.restore();
     // 체력 바
     if (!e.boss && e.hp < e.maxhp) {
       const s = SP.size(e.def.spr, p) || { w: 24, h: 30 };
@@ -729,6 +869,7 @@ const R = (function () {
 
   function drawAlly(a) {
     const [x, y] = w2s(a.x, a.y);
+    if (!isFinite(x) || !isFinite(y)) return;
     shadow(x, y, 9 * S, 3.6 * S, 0.28);
     const spr = a.variant === 'heavy' ? 'guard_heavy' : 'guard';
     SP.draw(ctx, spr, x, y, px, {
@@ -746,6 +887,7 @@ const R = (function () {
 
   function drawBuilding(b, t) {
     const [x, y] = w2s(b.x, b.y);
+    if (!isFinite(x) || !isFinite(y)) return;
     const spr = b.ruined ? 'rubble' : (b.branch ? b.branch : b.type);
     const s = SP.size(spr, px) || { w: 40, h: 40 };
     shadow(x, y, (b.type === 'wall' ? 26 : 16) * S, 6 * S, 0.3);
@@ -758,9 +900,32 @@ const R = (function () {
       ctx.beginPath(); ctx.ellipse(x, y, s.w * 0.62, s.w * 0.34, 0, 0, 6.283); ctx.stroke();
       ctx.restore();
     }
-    ctx.save(); ctx.translate(x, y);
-    SP.draw(ctx, spr, 0, 0, px, { tier: b.tier, flash: b.flash > 0 });
-    ctx.restore();
+    if (!b.ruined) {
+      // 분기 건물의 영역 연출 (군수 풍차 버프 범위 · 성광 방벽 빛무리)
+      if (b.branch === 'supply') {
+        const rr = 190 * S;
+        ctx.save();
+        ctx.globalAlpha = 0.10 + 0.04 * Math.sin(t * 2.2 + b.x * 0.01);
+        ctx.strokeStyle = '#9dffc0'; ctx.lineWidth = Math.max(1, 1.4 * S);
+        ctx.beginPath(); ctx.ellipse(x, y, rr, rr * 0.55, 0, 0, 6.283); ctx.stroke();
+        ctx.restore();
+      } else if (b.branch === 'light') {
+        SP.orb(ctx, S * 2.4, x, y - s.h * 0.45, 26, 'rgba(255,236,170,.30)', 0.22 + 0.06 * Math.sin(t * 2.4));
+      }
+    }
+    ctx.save();
+    try {
+      ctx.translate(x, y);
+      SP.draw(ctx, spr, 0, 0, px, { tier: b.tier, flash: b.flash > 0 });
+      // 자리 성격 표식 (작은 보석)
+      if (b.slot && b.slot.kind) {
+        const acc = SLOT_ACC[b.slot.kind] || '#ffe9a8';
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = acc;
+        ctx.beginPath(); ctx.arc(0, 1.5 * S, Math.max(1.4, 1.3 * S), 0, 6.283); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    } finally { ctx.restore(); }
     if (b.type === 'mill' && !b.ruined) {
       // 풍차 날개 햇빛 스침
       const k = (Math.sin(t * 0.9 + b.x * 0.01) + 1) * 0.5;
@@ -790,7 +955,7 @@ const R = (function () {
       ctx.beginPath(); ctx.arc(x - 7.5 * S + i * 5 * S, y + 4 * S, Math.max(1, 1.9 * S), 0, 6.283); ctx.fill();
     }
     // HP 바
-    const st = D.bstat(b, G.S.perks);
+    const st = D.bstat(b, G.S.perks, G.S.leg);
     if (b.hp < st.maxhp) {
       const w = Math.max(20, s.w * 0.7);
       ctx.fillStyle = 'rgba(10,14,16,.72)'; ctx.fillRect(x - w / 2, y - s.h - 4, w, Math.max(2, 2.6 * (S / 0.4)));
@@ -840,7 +1005,10 @@ const R = (function () {
     G.S.shots.forEach(p => {
       const [x, y] = w2s(p.x, p.y);
       const a = Math.atan2(p.vy, p.vx);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      if (!isFinite(x) || !isFinite(y) || !isFinite(a)) return;
+      ctx.save();
+      try {
+      ctx.translate(x, y); ctx.rotate(a);
       if (p.kind === 'boulder') {
         ctx.fillStyle = '#8d8478';
         ctx.beginPath(); ctx.arc(0, 0, 9 * S, 0, 6.283); ctx.fill();
@@ -852,7 +1020,7 @@ const R = (function () {
         ctx.strokeStyle = 'rgba(255,190,150,.7)'; ctx.lineWidth = 2 * S;
         ctx.beginPath(); ctx.arc(0, 0, 12 * S, -1.0, 1.0); ctx.stroke();
       } else if (p.kind === 'flame') {
-        SP.orb(ctx, 1 / S, 0, 0, 12, 'rgba(255,150,60,.9)', 0.9);
+        SP.orb(ctx, Math.max(0.6, S * 1.6), 0, 0, 7, 'rgba(255,160,70,.95)', 0.9);
         ctx.fillStyle = '#ffd070'; ctx.fillRect(-4 * S, -2 * S, 8 * S, 4 * S);
       } else {
         const col = p.owner === 'hero' ? '#e8ffd8' : p.owner === 'tower' ? '#dff0ff' : '#ffb08a';
@@ -861,7 +1029,7 @@ const R = (function () {
         ctx.fillStyle = col;
         ctx.fillRect(-1 * S, -1 * S, 2 * S, 2 * S);
       }
-      ctx.restore();
+      } finally { ctx.restore(); }
     });
   }
 
@@ -870,7 +1038,9 @@ const R = (function () {
       const [x, y] = w2s(p.x, p.y);
       const k = p.life / p.max;
       const r = p.r * S;
+      if (!isFinite(x) || !isFinite(y) || !isFinite(r) || r <= 0 || !isFinite(p.ang)) return;
       ctx.save();
+      try {
       ctx.translate(x, y);
       if (p.spin) {
         ctx.globalAlpha = k * 0.85;
@@ -894,7 +1064,7 @@ const R = (function () {
         ctx.lineWidth = 2.4 * S * k;
         ctx.beginPath(); ctx.arc(0, 0, r * (1.05 - k * 0.1), -p.arc / 2 * 0.9, p.arc / 2 * 0.9); ctx.stroke();
       }
-      ctx.restore();
+      } finally { ctx.restore(); }
     });
     ctx.globalAlpha = 1;
   }
@@ -958,6 +1128,7 @@ const R = (function () {
   function drawLights(t) {
     const b = G.S.blend;
     ctx.save();
+    try {
     ctx.globalCompositeOperation = 'lighter';
     const flick = 1 + Math.sin(t * 8) * 0.06;
     // 성채
@@ -994,7 +1165,7 @@ const R = (function () {
       gg.addColorStop(1, 'rgba(255,40,30,0)');
       ctx.fillStyle = gg; ctx.fillRect(bx - 130 * S, by - 130 * S, 260 * S, 260 * S);
     }
-    ctx.restore();
+    } finally { ctx.restore(); }
   }
 
   /* ---------------- 앰비언트 ---------------- */
@@ -1045,7 +1216,9 @@ const R = (function () {
     const j = G.S.joy;
     if (!j || !j.active) return;
     const x = j.x, y = j.y;
+    if (!isFinite(x) || !isFinite(y)) return;
     ctx.save();
+    try {
     ctx.globalAlpha = 0.55;
     ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = Math.max(2, 2.5 * S);
     ctx.beginPath(); ctx.arc(x, y, 42, 0, 6.283); ctx.stroke();
@@ -1054,13 +1227,14 @@ const R = (function () {
     ctx.globalAlpha = 0.8;
     ctx.fillStyle = '#fff6d8';
     ctx.beginPath(); ctx.arc(x + (j.dx || 0) * 34, y + (j.dy || 0) * 34, 14, 0, 6.283); ctx.fill();
-    ctx.restore();
+    } finally { ctx.restore(); }
   }
 
   function resizeCheck() { }
 
   return {
-    fit: fit, render: render, buildGround: buildGround,
+    fit: fit, render: render, buildGround: buildGround, reset: hardReset,
+    drawError: function () { return drawErr; },
     toWorld: function (cx, cy) { return { x: (cx - OX) / S, y: (cy - OY) / S }; },
     press: function (id) { pressId = id; pressT = performance.now(); },
     release: function () { pressId = null; },

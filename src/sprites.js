@@ -10,16 +10,20 @@ const SP = (function () {
   const SPEC = {
     castle: { w: 54 },
     wall1: { w: 38 }, wall2: { w: 38 }, wall3: { w: 38 },
+    wall_thorn: { w: 38 }, wall_light: { w: 38 },
     tower1: { w: 30 }, tower2: { w: 30 }, tower3: { w: 28 },
     flame: { w: 30 }, sniper: { w: 27 },
     barracks1: { w: 33 }, barracks2: { w: 33 }, barracks3: { w: 33 },
     heavy: { w: 33 }, spear: { w: 33 },
     mill1: { w: 34 }, mill2: { w: 34 }, mill3: { w: 34 },
+    mill_royal: { w: 34 }, mill_supply: { w: 34 },
     rubble: { w: 34 },
     hero_sword: { w: 24 }, hero_great: { w: 25 }, hero_bow: { w: 24 },
+    hero_dagger: { w: 24 }, hero_hammer: { w: 25 },
     guard: { w: 22 }, guard_heavy: { w: 24 },
     goblin: { w: 20 }, garcher: { w: 20 }, orc: { w: 25 },
     bat: { w: 22 }, shaman: { w: 23 }, rock: { w: 25 }, dknight: { w: 25 },
+    charger: { w: 25 }, icemage: { w: 23 },
     boss_goblin: { w: 37 }, boss_troll: { w: 45 }, boss_knight: { w: 39 }
   };
 
@@ -32,7 +36,11 @@ const SP = (function () {
     rubble: ['rubble'],
     castle: ['castle']
   };
-  const BRANCH = { flame: 'flame', sniper: 'sniper', heavy: 'guard_heavy_barracks', spear: 'spear' };
+  /* 분기 id → 스프라이트 이름 (분기마다 다른 그림) */
+  const BRANCH = {
+    flame: 'flame', sniper: 'sniper', heavy: 'heavy', spear: 'spear',
+    thorn: 'wall_thorn', light: 'wall_light', royal: 'mill_royal', supply: 'mill_supply'
+  };
 
   const IMG = {}, SIL = {}, RATIO = {};
   const C = {
@@ -78,6 +86,7 @@ const SP = (function () {
   /* 이름 해석: 'wall' + tier → wall1/2/3 */
   function resolve(name, o) {
     o = o || {};
+    if (BRANCH[name]) return BRANCH[name];
     if (SPEC[name] && name.indexOf('wall') === 0) return name;
     if (SPEC[name] && name.indexOf('tower') === 0) return name;
     if (name === 'flame' || name === 'sniper' || name === 'rubble' || name === 'castle' ||
@@ -144,8 +153,23 @@ const SP = (function () {
     ctx.restore();
   }
 
+  /* 둥근 빛무리(발사체·광원). k = 화면 배율 보정 */
+  function orb(ctx, k, x, y, r, color, alpha) {
+    const rr = Math.max(1, r * (k || 1));
+    if (!ctx || !isFinite(x) || !isFinite(y) || !isFinite(rr)) return;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
+    g.addColorStop(0, color);
+    g.addColorStop(0.45, color);
+    g.addColorStop(1, 'rgba(255,180,80,0)');
+    const a = ctx.globalAlpha;
+    ctx.globalAlpha = a * (alpha == null ? 1 : alpha);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, rr, 0, 6.283); ctx.fill();
+    ctx.globalAlpha = a;
+  }
+
   return {
-    load: load, draw: draw, icon: icon, C: C,
+    load: load, draw: draw, icon: icon, orb: orb, C: C,
     has: function (n) { return !!resolve(n, {}); },
     size: size, spec: SPEC, ratio: RATIO
   };

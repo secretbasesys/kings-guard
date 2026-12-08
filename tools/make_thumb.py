@@ -6,7 +6,7 @@ os.environ.setdefault("LD_LIBRARY_PATH",
 from playwright.sync_api import sync_playwright
 from PIL import Image
 
-RAW = "/workspace/work/arcade-hub/raw_thumbs/kings-guard_v13.png"
+RAW = "/workspace/work/arcade-hub/raw_thumbs/kings-guard_v14.png"
 OUT = "/workspace/work/arcade-hub/thumbs/kings-guard.webp"
 
 with sync_playwright() as p:
@@ -19,9 +19,10 @@ with sync_playwright() as p:
     pg.wait_for_timeout(900)
     pg.evaluate("KG.debug.newRun('plains','sword')")
     pg.evaluate("KG.debug.gold(3000)")
-    pg.evaluate("""()=>{const t=['tower','mill','wall','barracks','tower','mill','barracks','tower'];
-      G.S.slots.forEach((s,i)=>KG.debug.build(s.id,t[i%8]));
-      G.S.slots.forEach(s=>{if(s.b){G.upgrade(s.id);}});
+    pg.evaluate("""()=>{const t=['wall','tower','mill','barracks'];
+      G.S.slots.forEach((s,i)=>{ if(i%2===0) KG.debug.build(s.id,t[(i/2)%4]); });
+      G.S.slots.forEach(s=>{if(s.b){G.upgrade(s.id);G.upgrade(s.id);}});
+      G.S.slots.forEach(s=>{if(s.b&&s.b.tier>=3){G.branch(s.id, s.b.type==='wall'?'thorn':(s.b.type==='tower'?'flame':(s.b.type==='mill'?'royal':'heavy')));}});
       G.S.hero.lv=5; G.S.hero.xp=40; return 1}""")
     pg.wait_for_timeout(1200)
     box = pg.eval_on_selector("#game", "e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}}")
