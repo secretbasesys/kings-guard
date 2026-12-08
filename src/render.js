@@ -142,11 +142,22 @@ const R = (function () {
       }
       const [ix, iy] = w2s(D.CASTLE.x, D.CASTLE.y);
       const IRX = 372 * S, IRY = 412 * S;
-      // 모래톱 → 섬 (자리 11칸을 모두 품을 만큼 북남으로 긴 섬)
-      g.fillStyle = '#c9b184';
-      g.beginPath(); g.ellipse(ix, iy, IRX + 9 * Math.max(1, S * 2), IRY + 8 * Math.max(1, S * 2), 0, 0, 6.283); g.fill();
-      g.fillStyle = pal.a;
-      g.beginPath(); g.ellipse(ix, iy, IRX, IRY, 0, 0, 6.283); g.fill();
+      /* 섬은 둥근 사각형 — 11개 자리가 모두 땅 위에 올라간다 */
+      const L = ix - 408 * S, Rr = ix + 408 * S, T = iy - 448 * S, B = iy + 452 * S, rad = 170 * S;
+      const island = (pad) => {
+        g.beginPath();
+        g.moveTo(L + rad, T - pad); g.lineTo(Rr - rad, T - pad);
+        g.quadraticCurveTo(Rr + pad, T - pad, Rr + pad, T + rad);
+        g.lineTo(Rr + pad, B - rad);
+        g.quadraticCurveTo(Rr + pad, B + pad, Rr - rad, B + pad);
+        g.lineTo(L + rad, B + pad);
+        g.quadraticCurveTo(L - pad, B + pad, L - pad, B - rad);
+        g.lineTo(L - pad, T + rad);
+        g.quadraticCurveTo(L - pad, T - pad, L + rad, T - pad);
+        g.closePath();
+      };
+      g.fillStyle = '#c9b184'; island(9 * Math.max(1, S * 2)); g.fill();
+      g.fillStyle = pal.a; island(0); g.fill();
       // 다리 어귀의 작은 모래톱 (물 위 나무 다리는 아래에서 따로 그린다)
       [-1, 1].forEach(k => {
         const x0 = ix + k * IRX * 0.86;
@@ -176,8 +187,18 @@ const R = (function () {
     const islandClip = bf === 'bridges';
     if (islandClip) {
       const [ixc, iyc] = w2s(D.CASTLE.x, D.CASTLE.y);
+      const cL = ixc - 408 * S, cR = ixc + 408 * S, cT = iyc - 448 * S, cB = iyc + 452 * S, cr = 170 * S;
       g.save();
-      g.beginPath(); g.ellipse(ixc, iyc, 374 * S, 414 * S, 0, 0, 6.283); g.clip();
+      g.beginPath();
+      g.moveTo(cL + cr, cT); g.lineTo(cR - cr, cT);
+      g.quadraticCurveTo(cR, cT, cR, cT + cr);
+      g.lineTo(cR, cB - cr);
+      g.quadraticCurveTo(cR, cB, cR - cr, cB);
+      g.lineTo(cL + cr, cB);
+      g.quadraticCurveTo(cL, cB, cL, cB - cr);
+      g.lineTo(cL, cT + cr);
+      g.quadraticCurveTo(cL, cT, cL + cr, cT);
+      g.closePath(); g.clip();
     }
     const rw = islandClip ? 0.74 : 1;
     strokePath(pal.edge, 118 * S * rw);
@@ -264,7 +285,7 @@ const R = (function () {
     if (bf === 'bridges') {
       const [bx, by] = w2s(D.CASTLE.x, D.CASTLE.y);
       [-1, 1].forEach(k => {
-        const xa = bx + k * 372 * S * 0.9, xb2 = bx + k * W;
+        const xa = bx + k * 408 * S, xb2 = bx + k * W;
         const top = by - 50 * S, hh = 100 * S;
         const L0 = Math.min(xa, xb2), L1 = Math.max(xa, xb2);
         g.fillStyle = '#7d6a50'; g.fillRect(L0, top, L1 - L0, hh);
@@ -288,8 +309,8 @@ const R = (function () {
     // 나무·바위·풀떨기 (길과 성채 근처 제외, 바깥은 숲)
     const onLand = (wx, wy) => {
       if (bf !== 'bridges') return true;
-      const ex = (wx - D.CASTLE.x) / 372, ey = (wy - D.CASTLE.y) / 412;
-      return ex * ex + ey * ey <= 1;
+      return wx > D.CASTLE.x - 470 && wx < D.CASTLE.x + 470 &&
+        wy > D.CASTLE.y - 500 && wy < D.CASTLE.y + 500;
     };
     const keepOut = (x, y) => {
       const wx = (x - OX) / S, wy = (y - OY) / S;
