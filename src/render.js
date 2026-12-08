@@ -11,6 +11,8 @@ const R = (function () {
   let ground = null, groundKey = '';
   let amb = [], ambT = 0;
   let lastTs = 0, fps = 60, fpsAcc = 0, fpsN = 0;
+  let pressId = null, pressT = 0;
+  const PAD_SCALE = 1.5;      // 빈 건설 자리 패드·+ 배지 확대 배율
 
   const C = SP.C;
 
@@ -423,16 +425,23 @@ const R = (function () {
       if (s.b) return;
       const [x, y] = w2s(s.x, s.y);
       const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + s.glow);
-      const k = px * 0.5;
+      const k = px * 0.5 * PAD_SCALE;
+      const on = pressId === s.id;
+      const bump = on ? 1.07 : 1;
       ctx.save();
       ctx.translate(x, y);
+      ctx.scale(bump, bump);
       ctx.globalAlpha = Math.min(1, day * 1.2);
       // 땅 패드 + 금빛 점선 링
-      ctx.fillStyle = 'rgba(24,34,20,.30)';
+      ctx.fillStyle = on ? 'rgba(255,232,158,.20)' : 'rgba(24,34,20,.30)';
       ctx.beginPath(); ctx.ellipse(0, 0, 26 * k, 11 * k, 0, 0, 6.283); ctx.fill();
+      if (on) {
+        ctx.fillStyle = 'rgba(255,238,184,.16)';
+        ctx.beginPath(); ctx.ellipse(0, 0, 30 * k, 13 * k, 0, 0, 6.283); ctx.fill();
+      }
       ctx.setLineDash([3 * k, 3 * k]);
       ctx.lineDashOffset = -t * 6 * k;
-      ctx.strokeStyle = 'rgba(255,225,150,' + (0.45 + 0.35 * pulse) + ')';
+      ctx.strokeStyle = 'rgba(255,225,150,' + (on ? 1 : (0.45 + 0.35 * pulse)) + ')';
       ctx.lineWidth = Math.max(1.2, 1.3 * k);
       ctx.beginPath(); ctx.ellipse(0, 0, 24 * k, 10 * k, 0, 0, 6.283); ctx.stroke();
       ctx.setLineDash([]);
@@ -453,12 +462,16 @@ const R = (function () {
       ctx.beginPath(); ctx.arc(0, -19 * k, 1.6 * k, 0, 6.283); ctx.fill();
       // + 배지
       const bw = 8.5 * k;
-      ctx.fillStyle = 'rgba(12,22,14,.72)';
-      ctx.strokeStyle = 'rgba(255,236,180,' + (0.75 + 0.25 * pulse) + ')';
+      ctx.fillStyle = on ? 'rgba(34,54,30,.88)' : 'rgba(12,22,14,.72)';
+      ctx.strokeStyle = 'rgba(255,236,180,' + (on ? 1 : (0.75 + 0.25 * pulse)) + ')';
       ctx.lineWidth = Math.max(1.1, 1.1 * k);
       ctx.beginPath(); ctx.arc(0, 0, bw, 0, 6.283); ctx.fill(); ctx.stroke();
+      if (on) {
+        ctx.strokeStyle = 'rgba(255,238,184,.55)';
+        ctx.beginPath(); ctx.arc(0, 0, bw * 1.32, 0, 6.283); ctx.stroke();
+      }
       const cx0 = 3.6 * k;
-      ctx.fillStyle = '#ffeeb8';
+      ctx.fillStyle = on ? '#fffbe8' : '#ffeeb8';
       ctx.fillRect(-cx0, -1.1 * k, cx0 * 2, 2.2 * k);
       ctx.fillRect(-1.1 * k, -cx0, 2.2 * k, cx0 * 2);
       ctx.restore();
@@ -609,6 +622,15 @@ const R = (function () {
     const spr = b.ruined ? 'rubble' : (b.branch ? b.branch : b.type);
     const s = SP.size(spr, px) || { w: 40, h: 40 };
     shadow(x, y, (b.type === 'wall' ? 26 : 16) * S, 6 * S, 0.3);
+    if (pressId && b.slot && pressId === b.slot.id && !b.ruined) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,238,184,.20)';
+      ctx.beginPath(); ctx.ellipse(x, y, s.w * 0.62, s.w * 0.34, 0, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,238,184,.75)';
+      ctx.lineWidth = Math.max(1.4, 2 * S);
+      ctx.beginPath(); ctx.ellipse(x, y, s.w * 0.62, s.w * 0.34, 0, 0, 6.283); ctx.stroke();
+      ctx.restore();
+    }
     ctx.save(); ctx.translate(x, y);
     SP.draw(ctx, spr, 0, 0, px, { tier: b.tier, flash: b.flash > 0 });
     ctx.restore();
@@ -910,6 +932,8 @@ const R = (function () {
   return {
     fit: fit, render: render, buildGround: buildGround,
     toWorld: function (cx, cy) { return { x: (cx - OX) / S, y: (cy - OY) / S }; },
+    press: function (id) { pressId = id; pressT = performance.now(); },
+    release: function () { pressId = null; },
     get fps() { return fps; }, get scale() { return S; }, get px() { return px; },
     view: function () { return { halfW: halfW, halfH: halfH, S: S, ox: OX, oy: OY, w: cw, h: ch }; },
     frame: function (ts) {

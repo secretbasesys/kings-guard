@@ -1171,7 +1171,7 @@ const G = (function () {
     build: build, upgrade: upgrade, branch: branch, canBuild: canBuild,
     startNight: startNight, heroSkill: heroSkill, setInput: setInput, coach: coach,
     nextNight: nextNight, retryNight: retryNight, perkChoices: perkChoices, takePerk: takePerk,
-    update: update, qaState: qaState, ach: ach, castlePt: castlePt,
+    update: update, qaState: qaState, ach: ach, castlePt: castlePt, ring: ring,
     D: D
   };
 })();

@@ -4,6 +4,8 @@
 - 추가 검사: 아레나 세로 비율 / 슬롯·성채 비겹침 / 보스 HP바·업적 토스트 비겹침
 """
 import json, os, sys, math
+os.environ.setdefault("LD_LIBRARY_PATH",
+                      "/workspace/.cache/sysroot/usr/lib/x86_64-linux-gnu:/workspace/.cache/sysroot/lib/x86_64-linux-gnu")
 from playwright.sync_api import sync_playwright
 
 CHROME = "/workspace/.cache/chrome/chrome-linux64/chrome"

@@ -19,6 +19,15 @@ const UI = (function () {
   let keys = {};
   let drag = null;
   let toastTimer = 0, bannerTimer = 0, coachTimer = 0;
+  let sheetDownMark = -1;    // 시트를 연 순간의 pointerdown 시각 (합성 click 판별)
+  let sheetOpenedAt = 0, lastDownAt = 0;
+
+  /* 탭/드래그 판정과 히트 반경 (모두 CSS px) */
+  const TAP_MOVE_MAX = 20;    // 이 안에서 손가락이 놀면 탭
+  const TAP_TIME_MAX = 420;   // 누른 시간
+  const DRAG_START = 22;      // 이만큼 벗어나야 비로소 히어로가 움직인다
+  const HIT_EMPTY = 50;       // 빈 건설 자리
+  const HIT_BUILD = 46;       // 지어진 건물
   let lastWaveKey = '', lastBossId = null;
   let ready = false;
 
@@ -111,13 +120,33 @@ const UI = (function () {
     document.querySelectorAll('.close-sheet').forEach(function (b) {
       b.addEventListener('click', function () { closeSheets(); });
     });
-    $('shade').addEventListener('click', closeSheets);
+    // 바깥을 누르면 닫기. click 이 아니라 pointerdown 이어야 한다:
+    // 터치 탭이 시트를 열면 브라우저가 곧바로 합성 click(대상 = 방금 뜬 shade)을 보내는데,
+    // click으로 닫으면 시트가 열리자마자 닫혀 "+ 를 눌러도 안 열린다"가 된다.
+    $('shade').addEventListener('pointerdown', function () { closeSheets(); });
+    // 시트를 연 탭에서 따라오는 합성 click 이 카드/버튼을 잘못 누르지 않게 막는다.
+    //   합성 click 에는 앞선 pointerdown 이 없고, 있어도 시트가 열리기 전의 것이다.
+    document.addEventListener('pointerdown', function () { lastDownAt = now(); }, true);
+    document.addEventListener('click', function (e) {
+      if (sheetDownMark < 0) return;
+      if (lastDownAt > sheetDownMark) return;          // 진짜 누름이 앞에 있다
+      if (now() - sheetOpenedAt > 1200) return;        // 시간이 너무 지난 click 은 일반 클릭
+      const fromTouch = e.pointerType === 'touch' ||
+        (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents);
+      if (!fromTouch) return;
+      sheetDownMark = -1;
+      e.stopPropagation();
+      e.preventDefault();
+    }, true);
 
     // 캔버스 입력
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp);
-    canvas.addEventListener('pointercancel', onUp);
+    canvas.addEventListener('pointercancel', onCancel);
+    // 캡처가 끊긴 경우에도 드래그가 남지 않도록
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
     // 키보드
@@ -154,52 +183,92 @@ const UI = (function () {
     if (x || y) G.S.joy = null;
   }
 
+  function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+
   function onDown(e) {
     if (!ready) return;
-    canvas.setPointerCapture(e.pointerId);
+    if (drag) return;                       // 두 번째 손가락은 무시
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { }
     const r = canvas.getBoundingClientRect();
+    const cx = e.clientX - r.left, cy = e.clientY - r.top;
     drag = {
-      id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false,
-      cx: e.clientX - r.left, cy: e.clientY - r.top
+      id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: now(),
+      maxD: 0, dragging: false, cx: cx, cy: cy,
+      target: slotAt(cx, cy)
     };
-    G.S.joy = { active: true, x: drag.cx, y: drag.cy, dx: 0, dy: 0 };
+    // 탭 후보는 누르는 순간 바로 밝아진다
+    if (drag.target) R.press(drag.target.id);
   }
+
   function onMove(e) {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
     const d = Math.hypot(dx, dy);
-    if (d > 8) drag.moved = true;
-    const r = canvas.getBoundingClientRect();
-    if (d > 8) {
-      const m = Math.min(1, d / 46);
-      G.setInput(dx / d * m, dy / d * m);
-      if (G.S.joy) { G.S.joy.dx = dx / Math.max(d, 1) * m; G.S.joy.dy = dy / Math.max(d, 1) * m; }
+    if (d > drag.maxD) drag.maxD = d;
+    if (!drag.dragging) {
+      if (d <= DRAG_START) return;          // 아직 탭 후보: 히어로는 움직이지 않는다
+      drag.dragging = true;                 // 여기서부터 드래그(이동)
+      drag.target = null;
+      R.release();
     }
+    const m = Math.max(0, Math.min(1, d / 56));
+    G.setInput(dx / d * m, dy / d * m);
+    // 조이스틱 링은 누른 지점에 그대로 둔다
+    if (!G.S.joy) G.S.joy = { active: true, x: drag.cx, y: drag.cy, dx: 0, dy: 0 };
+    G.S.joy.dx = dx / d * m; G.S.joy.dy = dy / d * m;
   }
+
   function onUp(e) {
     if (!drag || e.pointerId !== drag.id) return;
-    const moved = drag.moved;
-    const cx = drag.cx, cy = drag.cy;
+    const d = drag;
     drag = null;
     G.setInput(0, 0);
     G.S.joy = null;
-    if (!moved) tapWorld(cx, cy);
+    R.release();
+    if (d.dragging) return;
+    // 탭: 거의 안 움직였고 짧게 눌렀다.
+    //   길게 눌렀어도 손가락이 거의 안 움직였으면(≤8px) 누른 것으로 본다.
+    const still = d.maxD <= TAP_MOVE_MAX;
+    if (still && (now() - d.t0 <= TAP_TIME_MAX || d.maxD <= 8)) tapWorld(d.cx, d.cy);
+  }
+
+  function onCancel(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag = null;
+    G.setInput(0, 0);
+    G.S.joy = null;
+    R.release();
+  }
+
+  /* 화면 좌표 기준 가장 가까운 건설 자리 (건물/빈 자리 모두) */
+  function slotAt(cx, cy) {
+    const S = G.S;
+    if (S.screen !== 'day' || !S.slots) return null;
+    const v = R.view();
+    let best = null, bd = 1e9;
+    for (let i = 0; i < S.slots.length; i++) {
+      const s = S.slots[i];
+      const sx = v.ox + s.x * v.S, sy = v.oy + s.y * v.S;
+      let hx = sx, hy = sy, r = HIT_EMPTY;
+      if (s.b) {
+        // 건물은 발밑이 아니라 몸통 중앙을 노린다
+        const kind = s.b.branch || s.b.type;
+        const sz = (window.SP && SP.size) ? SP.size(kind, R.px) : null;
+        hy = sy - (sz ? sz.h * 0.5 : 20);
+        r = HIT_BUILD;
+      }
+      const d = Math.hypot(cx - hx, cy - hy);
+      if (d <= r && d < bd) { bd = d; best = s; }
+    }
+    return best;
   }
 
   function tapWorld(cx, cy) {
-    const S = G.S;
-    if (S.screen !== 'day') return;
-    const wp = R.toWorld(cx, cy);
-    const wx = wp.x, wy = wp.y;
-    // 건물
-    for (let i = 0; i < S.slots.length; i++) {
-      const s = S.slots[i];
-      if (s.b && Math.hypot(wx - s.b.x, wy - (s.b.y - 12)) < 52) { openBuilding(s); return; }
-    }
-    for (let i = 0; i < S.slots.length; i++) {
-      const s = S.slots[i];
-      if (!s.b && Math.hypot(wx - s.x, wy - s.y) < 58) { openBuild(s); return; }
-    }
+    const s = slotAt(cx, cy);
+    if (!s) return;
+    if (s.b) openBuilding(s); else openBuild(s);
+    G.ring(s.x, s.y, 10, 95, 0.42, '#ffeeb8');
   }
 
   /* ---------------- 화면 ---------------- */
@@ -604,12 +673,15 @@ const UI = (function () {
     $('sheetBuild').classList.add('hidden');
     $('sheetBuilding').classList.add('hidden');
     $(id).classList.remove('hidden');
+    sheetDownMark = lastDownAt;
+    sheetOpenedAt = now();
   }
   function closeSheets() {
     $('shade').classList.add('hidden');
     $('sheetBuild').classList.add('hidden');
     $('sheetBuilding').classList.add('hidden');
     buildSlot = null; editingSlot = null;
+    sheetDownMark = -1;
   }
 
   /* ---------------- 도감 ---------------- */

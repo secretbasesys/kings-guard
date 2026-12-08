@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """킹스 가드 캠페인 밸런스 봇: 낮 건설 → 밤 자동 플레이 → 아침, 전장 3개 완주 시도"""
 import json, sys, os
+os.environ.setdefault("LD_LIBRARY_PATH",
+                      "/workspace/.cache/sysroot/usr/lib/x86_64-linux-gnu:/workspace/.cache/sysroot/lib/x86_64-linux-gnu")
 from playwright.sync_api import sync_playwright
 
 CHROME = "/workspace/.cache/chrome/chrome-linux64/chrome"

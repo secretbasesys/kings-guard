@@ -5,7 +5,7 @@
 'use strict';
 
 const D = {
-  VERSION: '1.1.0',
+  VERSION: '1.2.0',
   W: 1000,
   CASTLE: { x: 500, y: 500, r: 128 },
   LANE: {
