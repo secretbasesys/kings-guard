@@ -205,11 +205,31 @@ def play_viewport(browser, w, h, tag, touch=False):
     if pg.evaluate("G.S.screen") == "dawn":
         pg.screenshot(path=f"{SHOTS}/e2e_{tag}_08_dawn.png")
         pg.click("#btnDawnNext"); pg.wait_for_timeout(350)
-        res["steps"]["perk_screen"] = pg.evaluate("G.S.screen")
-        if pg.evaluate("G.S.screen") == "perk":
-            pg.screenshot(path=f"{SHOTS}/e2e_{tag}_09_perk.png")
-            pg.click(".perk-card"); pg.wait_for_timeout(400)
+        # 영웅 강화(레벨업 3택) → 왕국 특전 순서로 모두 소화한다
+        seq = []
+        for _ in range(10):
+            sc = pg.evaluate("G.S.screen")
+            if sc == "lvlup":
+                n = pg.evaluate("document.querySelectorAll('#lvlList .perk-card').length")
+                seq.append("lvlup:%d" % n)
+                if n == 0: break
+                if "lvlup" not in str(res["steps"].get("shot")):
+                    pg.screenshot(path=f"{SHOTS}/e2e_{tag}_09_lvlup.png")
+                    res["steps"]["shot"] = "lvlup"
+                pg.evaluate("document.querySelector('#lvlList .perk-card').click()")
+                pg.wait_for_timeout(220)
+            elif sc == "perk":
+                n = pg.evaluate("document.querySelectorAll('#sc-perk .perk-card').length")
+                seq.append("perk:%d" % n)
+                pg.screenshot(path=f"{SHOTS}/e2e_{tag}_09_perk.png")
+                pg.evaluate("document.querySelector('#sc-perk .perk-card').click()")
+                pg.wait_for_timeout(280)
+            else:
+                break
+        res["steps"]["growth_flow"] = seq
+        res["steps"]["perk_screen"] = "lvlup" if any(x.startswith("lvlup") for x in seq) else "perk"
         res["steps"]["day2"] = pg.evaluate("G.S.screen")
+        res["steps"]["hero_lv"] = state(pg)["hero"]["lv"]
         res["steps"]["gold_after_dawn"] = state(pg)["gold"]
 
         # 5) 업그레이드

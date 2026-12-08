@@ -43,7 +43,7 @@ const R = (function () {
     };
   }
 
-  const bfSeeds = { plains: 7717, bridges: 4231, fortress: 9901, endless: 7717 };
+  const bfSeeds = { plains: 7717, bridges: 4231, fortress: 9901, frost: 6133, endless: 7717 };
 
   /* ---------------- 지형 프리렌더 ---------------- */
   function buildGround() {
@@ -63,16 +63,18 @@ const R = (function () {
   function drawTerrain(g, bf) {
     const rnd = rng(bfSeeds[bf] || 7717);
     const W = cw, H = ch;
-    // 기본 잔디
-    const pal = bf === 'fortress'
-      ? { a: '#3b2f33', b: '#463739', c: '#2e2529', path: '#5b4a41', path2: '#6d584b', edge: '#241d21' }
-      : bf === 'bridges'
-        ? { a: '#3f9b58', b: '#4aab64', c: '#358649', path: '#a98a5b', path2: '#c2a271', edge: '#2a6f3f' }
-        : { a: '#4aa85f', b: '#57b86c', c: '#3d9452', path: '#b08a58', path2: '#c9a171', edge: '#337a45' };
+    // 기본 지면 팔레트
+    const pals = {
+      fortress: { a: '#3b2f33', b: '#463739', c: '#2e2529', path: '#5b4a41', path2: '#6d584b', edge: '#241d21' },
+      bridges: { a: '#3f9b58', b: '#4aab64', c: '#358649', path: '#a98a5b', path2: '#c2a271', edge: '#2a6f3f' },
+      frost: { a: '#b7cbe0', b: '#d6e4f2', c: '#9db4cc', path: '#a19584', path2: '#b8ac9a', edge: '#6f6659' },
+      plains: { a: '#4aa85f', b: '#57b86c', c: '#3d9452', path: '#b08a58', path2: '#c9a171', edge: '#337a45' }
+    };
+    const pal = pals[bf] || pals.plains;
     g.fillStyle = pal.a; g.fillRect(0, 0, W, H);
 
-    // 넓은 얼룩(먼저 깔아 결을 만든다)
-    for (let i = 0; i < 40; i++) {
+    // 넓은 얼룩(먼저 깔아 결을 만든다) — 서리 협곡은 아래에서 눈결로 따로 그린다
+    for (let i = 0; i < (bf === 'frost' ? 0 : 40); i++) {
       const x = rnd() * W, y = rnd() * H;
       g.globalAlpha = 0.10 + rnd() * 0.16;
       g.fillStyle = rnd() < 0.5 ? pal.b : pal.c;
@@ -80,6 +82,27 @@ const R = (function () {
       g.beginPath(); g.ellipse(x, y, rr, rr * 0.55, 0, 0, 6.283); g.fill();
     }
     g.globalAlpha = 1;
+
+    // 서리 협곡: 눈더미(두 가지 색)와 푸른 그늘
+    if (bf === 'frost') {
+      const k = Math.max(0.7, S * 2.2);
+      for (let i = 0; i < 150; i++) {
+        const x = rnd() * W, y = rnd() * H;
+        const rw = (4 + rnd() * 10) * k, rh = (2 + rnd() * 4) * k;
+        g.fillStyle = 'rgba(110,146,184,.55)';
+        g.beginPath(); g.ellipse(x, y + rh * 0.45, rw, rh, 0, 0, 6.283); g.fill();
+        g.fillStyle = 'rgba(255,255,255,.95)';
+        g.beginPath(); g.ellipse(x, y, rw * 0.94, rh * 0.8, 0, 0, 6.283); g.fill();
+      }
+      // 바람결
+      for (let i = 0; i < 40; i++) {
+        const x = rnd() * W, y = rnd() * H;
+        g.globalAlpha = 0.25 + rnd() * 0.3;
+        g.fillStyle = '#ffffff';
+        g.fillRect(Math.round(x), Math.round(y), Math.max(3, Math.round((10 + rnd() * 22) * Math.max(1, S * 1.8))), Math.max(1, Math.round(1.4 * Math.max(1, S * 2))));
+      }
+      g.globalAlpha = 1;
+    }
 
     // 잔디 결 (작은 풀포기)
     const tufts = Math.round(900 * (cw * ch) / (390 * 700));
@@ -127,6 +150,7 @@ const R = (function () {
 
     // 길 (4방)
     const lanes = (G.bfDef().lanes || ['n', 'e', 's', 'w']);
+    const frostBanks = bf === 'frost';
     lanes.forEach(ln => {
       const a = D.LANE[ln].a;
       const x2 = 500 + Math.cos(a) * 1600, y2 = 500 + Math.sin(a) * 1600;
@@ -139,7 +163,19 @@ const R = (function () {
       g.strokeStyle = pal.path2; g.lineWidth = 68 * S; g.globalAlpha = 0.55;
       g.beginPath(); g.moveTo(sx, sy); g.lineTo(ex, ey); g.stroke();
       g.globalAlpha = 1;
-      // 자갈·발자국
+      // 서리 협곡: 길가에 쌓인 눈 둑
+      if (frostBanks) {
+        const pa = a + Math.PI / 2;
+        [-1, 1].forEach(side => {
+          [0, 1].forEach(j => {
+            const ox = Math.cos(pa) * side * (54 + j * 5) * S;
+            const oy = Math.sin(pa) * side * (54 + j * 5) * S;
+            g.strokeStyle = j ? 'rgba(255,255,255,.55)' : 'rgba(140,172,205,.5)';
+            g.lineWidth = (j ? 6 : 9) * S;
+            g.beginPath(); g.moveTo(sx + ox, sy + oy); g.lineTo(ex + ox, ey + oy); g.stroke();
+          });
+        });
+      }
       for (let i = 0; i < 70; i++) {
         const t = 0.06 + rnd() * 0.9;
         const jx = (rnd() - 0.5) * 90 * S, jy = (rnd() - 0.5) * 90 * S;
@@ -162,6 +198,48 @@ const R = (function () {
       for (let i = 0; i < 12; i++) {
         const x = rnd() * W, y = rnd() * H;
         g.beginPath(); g.arc(x, y, (20 + rnd() * 40) * S, 0, 6.283); g.fill();
+      }
+    }
+
+    if (bf === 'frost') {
+      // 눈바람 자욱과 얼음 균열
+      for (let i = 0; i < 14; i++) {
+        const x = rnd() * W, y = rnd() * H;
+        g.globalAlpha = 0.06 + rnd() * 0.08;
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.ellipse(x, y, (12 + rnd() * 26) * Math.max(0.7, S * 2.2), (4 + rnd() * 9) * Math.max(0.7, S * 2.2), 0, 0, 6.283); g.fill();
+      }
+      g.globalAlpha = 1;
+      // 바람에 깎인 눈결
+      for (let i = 0; i < 26; i++) {
+        const x = rnd() * W, y = rnd() * H;
+        g.fillStyle = rnd() < 0.5 ? 'rgba(150,175,200,.30)' : 'rgba(245,252,255,.55)';
+        g.fillRect(Math.round(x), Math.round(y), Math.max(2, Math.round((4 + rnd() * 14) * Math.max(1, S * 1.6))), Math.max(1, Math.round(1.6 * Math.max(1, S * 2))));
+      }
+      // 드러난 암반(대비)
+      for (let i = 0; i < 22; i++) {
+        const x = rnd() * W, y = rnd() * H;
+        g.globalAlpha = 0.22 + rnd() * 0.18;
+        g.fillStyle = rnd() < 0.5 ? '#4f6072' : '#6c7f92';
+        g.beginPath(); g.ellipse(x, y, (6 + rnd() * 20) * Math.max(0.7, S * 2), (3 + rnd() * 9) * Math.max(0.7, S * 2), 0, 0, 6.283); g.fill();
+      }
+      g.globalAlpha = 1;
+      for (let i = 0; i < 8; i++) {
+        let x = rnd() * W, y = rnd() * H;
+        g.strokeStyle = i % 2 ? 'rgba(120,180,220,.55)' : 'rgba(190,230,255,.65)';
+        g.lineWidth = (1.2 + rnd() * 1.8) * S;
+        g.beginPath(); g.moveTo(x, y);
+        for (let k = 0; k < 5; k++) { x += (rnd() - 0.5) * 110 * S; y += (rnd() - 0.5) * 80 * S; g.lineTo(x, y); }
+        g.stroke();
+      }
+      // 얕은 얼음 판
+      for (let i = 0; i < 5; i++) {
+        const fx = rnd() * W * 0.8 + W * 0.1, fy = rnd() * H * 0.8 + H * 0.1;
+        if (Math.hypot(fx - W / 2, fy - H / 2) < Math.min(W, H) * 0.33) continue;
+        g.fillStyle = 'rgba(150,205,235,.30)';
+        g.beginPath(); g.ellipse(fx, fy, (24 + rnd() * 34) * S, (10 + rnd() * 16) * S, rnd() * 0.6, 0, 6.283); g.fill();
+        g.strokeStyle = 'rgba(225,245,255,.45)'; g.lineWidth = Math.max(1, 1.2 * S);
+        g.beginPath(); g.ellipse(fx, fy, (24 + rnd() * 34) * S, (10 + rnd() * 16) * S, 0, 0, 6.283); g.stroke();
       }
     }
 
@@ -244,6 +322,9 @@ const R = (function () {
       if (bf === 'fortress') {
         g.fillStyle = rnd() < 0.5 ? 'rgba(255,140,70,.7)' : 'rgba(255,200,120,.6)';
         g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(2 * S)), Math.max(1, Math.round(2 * S)));
+      } else if (bf === 'frost') {
+        g.fillStyle = rnd() < 0.5 ? 'rgba(235,248,255,.9)' : 'rgba(170,215,245,.8)';
+        g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(2 * S)), Math.max(1, Math.round(2 * S)));
       } else {
         g.fillStyle = ['#ffe9a8', '#ffd0e0', '#e8f0ff'][Math.floor(rnd() * 3)];
         g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(2 * S)), Math.max(1, Math.round(2 * S)));
@@ -283,9 +364,9 @@ const R = (function () {
 
   function tree(g, x, y, sc, bf) {
     const s = S * sc;
-    const trunk = bf === 'fortress' ? '#3a2a24' : '#6b4a2a';
-    const leaf = bf === 'fortress' ? '#4a5a42' : (bf === 'bridges' ? '#2f7a48' : '#2e8a4a');
-    const leaf2 = bf === 'fortress' ? '#5a6a4c' : (bf === 'bridges' ? '#3f9558' : '#3fa85c');
+    const trunk = bf === 'fortress' ? '#3a2a24' : (bf === 'frost' ? '#4a3c34' : '#6b4a2a');
+    const leaf = bf === 'fortress' ? '#4a5a42' : bf === 'frost' ? '#2b4f52' : (bf === 'bridges' ? '#2f7a48' : '#2e8a4a');
+    const leaf2 = bf === 'fortress' ? '#5a6a4c' : bf === 'frost' ? '#3d6d68' : (bf === 'bridges' ? '#3f9558' : '#3fa85c');
     g.fillStyle = 'rgba(0,0,0,.22)';
     g.beginPath(); g.ellipse(x, y + 2 * s, 13 * s, 5 * s, 0, 0, 6.283); g.fill();
     g.fillStyle = trunk;
@@ -296,23 +377,38 @@ const R = (function () {
     g.fillStyle = leaf2;
     g.fillRect(Math.round(x - 9 * s), Math.round(y - 32 * s), Math.round(8 * s), Math.round(6 * s));
     g.fillRect(Math.round(x + 1 * s), Math.round(y - 28 * s), Math.round(7 * s), Math.round(5 * s));
+    if (bf === 'frost') {
+      g.fillStyle = 'rgba(240,250,255,.9)';
+      g.fillRect(Math.round(x - 12 * s), Math.round(y - 31 * s), Math.round(24 * s), Math.round(2.4 * s));
+      g.fillRect(Math.round(x - 8 * s), Math.round(y - 37 * s), Math.round(16 * s), Math.round(2 * s));
+      g.fillStyle = 'rgba(200,230,250,.7)';
+      g.fillRect(Math.round(x - 4 * s), Math.round(y - 27 * s), Math.round(6 * s), Math.round(2 * s));
+    }
   }
   function rock(g, x, y, sc, bf) {
     const s = S * sc;
     g.fillStyle = 'rgba(0,0,0,.20)';
     g.beginPath(); g.ellipse(x, y + 1 * s, 9 * s, 4 * s, 0, 0, 6.283); g.fill();
-    g.fillStyle = bf === 'fortress' ? '#4a4048' : '#8a8f96';
+    g.fillStyle = bf === 'fortress' ? '#4a4048' : bf === 'frost' ? '#7e8fa2' : '#8a8f96';
     g.fillRect(Math.round(x - 8 * s), Math.round(y - 9 * s), Math.round(16 * s), Math.round(9 * s));
-    g.fillStyle = bf === 'fortress' ? '#5c525a' : '#a8adb4';
+    g.fillStyle = bf === 'fortress' ? '#5c525a' : bf === 'frost' ? '#9fb2c6' : '#a8adb4';
     g.fillRect(Math.round(x - 5 * s), Math.round(y - 12 * s), Math.round(9 * s), Math.round(5 * s));
+    if (bf === 'frost') {
+      g.fillStyle = 'rgba(240,250,255,.85)';
+      g.fillRect(Math.round(x - 7 * s), Math.round(y - 13 * s), Math.round(11 * s), Math.round(2 * s));
+    }
   }
   function bush(g, x, y, sc, bf) {
     const s = S * sc;
-    g.fillStyle = bf === 'fortress' ? '#4a5a42' : '#2f8f4c';
+    g.fillStyle = bf === 'fortress' ? '#4a5a42' : bf === 'frost' ? '#4a6a6a' : '#2f8f4c';
     g.fillRect(Math.round(x - 7 * s), Math.round(y - 7 * s), Math.round(14 * s), Math.round(7 * s));
     g.fillRect(Math.round(x - 4 * s), Math.round(y - 10 * s), Math.round(8 * s), Math.round(4 * s));
-    g.fillStyle = bf === 'fortress' ? '#5c6c50' : '#49b06a';
+    g.fillStyle = bf === 'fortress' ? '#5c6c50' : bf === 'frost' ? '#6f8f8c' : '#49b06a';
     g.fillRect(Math.round(x - 3 * s), Math.round(y - 9 * s), Math.round(4 * s), Math.round(3 * s));
+    if (bf === 'frost') {
+      g.fillStyle = 'rgba(240,250,255,.8)';
+      g.fillRect(Math.round(x - 6 * s), Math.round(y - 10 * s), Math.round(12 * s), Math.round(1.8 * s));
+    }
   }
 
   /* ---------------- 렌더 ---------------- */
@@ -351,6 +447,18 @@ const R = (function () {
       ctx.fillRect(0, 0, cw, ch);
       ctx.fillStyle = 'rgba(30,40,90,' + (0.12 * st.blend) + ')';
       ctx.fillRect(0, 0, cw, ch);
+    }
+
+    // 무한 밤 변형: 안개
+    if (st.mut && st.mut.id === 'fog' && st.blend > 0.02) {
+      for (let i = 0; i < 3; i++) {
+        const cx = ((st.t * (9 + i * 4) + i * 320) % (cw + 320)) - 160;
+        const cy = ch * (0.32 + i * 0.2);
+        const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, cw * 0.52);
+        rg.addColorStop(0, 'rgba(200,225,255,' + (0.09 + i * 0.02) + ')');
+        rg.addColorStop(1, 'rgba(200,225,255,0)');
+        ctx.fillStyle = rg; ctx.fillRect(0, 0, cw, ch);
+      }
     }
 
     drawSlots(t);
@@ -485,9 +593,10 @@ const R = (function () {
     const [cx, cy] = w2s(D.CASTLE.x, D.CASTLE.y + 30);
     const rx = 215 * S, ry = 92 * S;
     ctx.save();
-    ctx.fillStyle = bf === 'fortress' ? 'rgba(58,44,40,.92)' : 'rgba(150,124,82,.92)';
+    const courtC = bf === 'fortress' ? 'rgba(58,44,40,.92)' : bf === 'frost' ? 'rgba(214,228,241,.95)' : 'rgba(150,124,82,.92)';
+    ctx.fillStyle = courtC;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = bf === 'fortress' ? '#241c1e' : '#6f5a3c';
+    ctx.strokeStyle = bf === 'fortress' ? '#241c1e' : bf === 'frost' ? '#8fa3b8' : '#6f5a3c';
     ctx.lineWidth = Math.max(2, 3 * S);
     ctx.stroke();
     // 다져진 흙 결
@@ -495,7 +604,9 @@ const R = (function () {
     for (let i = 0; i < 90; i++) {
       const a = rnd() * 6.283, r = Math.sqrt(rnd());
       const x = cx + Math.cos(a) * rx * r * 0.95, y = cy + Math.sin(a) * ry * r * 0.95;
-      ctx.fillStyle = rnd() < 0.5 ? 'rgba(90,70,44,.35)' : 'rgba(196,170,120,.30)';
+      ctx.fillStyle = bf === 'frost'
+        ? (rnd() < 0.5 ? 'rgba(40,52,66,.35)' : 'rgba(210,225,240,.35)')
+        : (rnd() < 0.5 ? 'rgba(90,70,44,.35)' : 'rgba(196,170,120,.30)');
       ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, 2 * S), Math.max(1, 2 * S));
     }
     // 안뜰 돌바닥 테두리
@@ -566,8 +677,14 @@ const R = (function () {
       moving: h.moving, phase: h.phase, atk: h.atk,
       flash: h.flash > 0, alpha: flick ? 0.45 : 1, dir: h.dir < 0 ? -1 : 1
     });
+    if (h.frozen > 0) {
+      ctx.strokeStyle = 'rgba(190,235,255,.85)'; ctx.lineWidth = Math.max(1.5, 2 * S);
+      ctx.beginPath(); ctx.ellipse(x, y - 12 * S, 20 * S, 24 * S, 0, 0, 6.283); ctx.stroke();
+      ctx.fillStyle = 'rgba(200,240,255,.25)';
+      ctx.beginPath(); ctx.ellipse(x, y - 12 * S, 20 * S, 24 * S, 0, 0, 6.283); ctx.fill();
+    }
     if (h.skillCd > 0) {
-      const k = 1 - h.skillCd / (D.skill.cd * (G.S.perks.spin ? 0.78 : 1));
+      const k = 1 - h.skillCd / G.skillCdMax();
       ctx.strokeStyle = 'rgba(255,230,150,.35)'; ctx.lineWidth = Math.max(1, 2 * S);
       ctx.beginPath(); ctx.arc(x, y - 8 * S, 22 * S, -1.57, -1.57 + 6.283 * k); ctx.stroke();
     }
@@ -578,6 +695,16 @@ const R = (function () {
     const p = px;
     shadow(x, y, e.r * S * 1.05, e.r * S * 0.42, 0.30);
     const gy = e.def.id === 'bat' ? y - 30 * S + Math.sin(e.phase * 4) * 3 * S : y;
+    if (e.def.frost) {
+      const s = SP.size(e.def.spr, p) || { w: 60, h: 70 };
+      const rg = ctx.createRadialGradient(x, gy - s.h * 0.5, 0, x, gy - s.h * 0.5, s.w * 0.9);
+      rg.addColorStop(0, 'rgba(170,225,255,.30)');
+      rg.addColorStop(1, 'rgba(120,190,255,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.ellipse(x, gy - s.h * 0.5, s.w * 0.85, s.h * 0.8, 0, 0, 6.283); ctx.fill();
+      ctx.fillStyle = 'rgba(220,245,255,.75)';
+      ctx.fillRect(x - 2 * S, gy - s.h - 10 * S + Math.sin(e.phase * 2) * 2 * S, Math.max(1, 2 * S), Math.max(2, 4 * S));
+    }
     ctx.save();
     if (e.burnT > 0) {
       ctx.shadowColor = 'rgba(255,140,60,.75)';
@@ -657,9 +784,10 @@ const R = (function () {
       ctx.beginPath(); ctx.arc(x, y - s.h * 0.5, s.w * 0.35, 0, 6.283); ctx.fill();
     }
     // 레벨 점
-    for (let i = 0; i < 3; i++) {
+    const dots = 4;
+    for (let i = 0; i < dots; i++) {
       ctx.fillStyle = i < b.tier ? '#ffd964' : 'rgba(20,26,20,.45)';
-      ctx.beginPath(); ctx.arc(x - 5 * S + i * 5 * S, y + 4 * S, Math.max(1, 1.9 * S), 0, 6.283); ctx.fill();
+      ctx.beginPath(); ctx.arc(x - 7.5 * S + i * 5 * S, y + 4 * S, Math.max(1, 1.9 * S), 0, 6.283); ctx.fill();
     }
     // HP 바
     const st = D.bstat(b, G.S.perks);
@@ -891,9 +1019,11 @@ const R = (function () {
         ctx.fillStyle = '#ffe9a8';
         ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, a.s * 0.7), Math.max(1, a.s * 0.7));
       } else {
-        ctx.globalAlpha = 0.28 * (1 - night);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, a.s * 0.6), Math.max(1, a.s * 0.6));
+        const frost = G.S.bf === 'frost';
+        ctx.globalAlpha = (frost ? 0.7 : 0.28) * (1 - night);
+        ctx.fillStyle = frost ? '#f2fbff' : '#ffffff';
+        const ssz = frost ? a.s * 0.9 : a.s * 0.6;
+        ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, ssz), Math.max(1, ssz));
       }
     });
     ctx.globalAlpha = 1;
@@ -936,6 +1066,7 @@ const R = (function () {
     release: function () { pressId = null; },
     get fps() { return fps; }, get scale() { return S; }, get px() { return px; },
     view: function () { return { halfW: halfW, halfH: halfH, S: S, ox: OX, oy: OY, w: cw, h: ch }; },
+    _ground: function () { return ground; },
     frame: function (ts) {
       if (!lastTs) lastTs = ts;
       const dt = Math.min(0.05, (ts - lastTs) / 1000);

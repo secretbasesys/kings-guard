@@ -211,7 +211,18 @@ const A = (function () {
       [523, 659, 784, 1046, 1318].forEach(function (f, i) { tone('square', f, f, 0.18, 0.12, t + i * 0.11); });
     },
     wave: function () { tone('triangle', 330, 440, 0.18, 0.14); },
-    heal: function () { tone('sine', 780, 1040, 0.14, 0.08); }
+    heal: function () { tone('sine', 780, 1040, 0.14, 0.08); },
+    level: function () {
+      var t = ctx.currentTime;
+      [523, 659, 880, 1046].forEach(function (f, i) { tone('triangle', f, f, 0.22, 0.16, t + i * 0.07); });
+      noise(0.18, 0.06, 2400, 0.7, t);
+    },
+    unlock: function () {
+      var t = ctx.currentTime;
+      [392, 523, 659, 784, 1046].forEach(function (f, i) { tone('square', f, f, 0.28, 0.11, t + i * 0.09); });
+      tone('triangle', 98, 98, 0.6, 0.10, t);
+      noise(0.45, 0.07, 1700, 0.6, t);
+    }
   };
 
   return {

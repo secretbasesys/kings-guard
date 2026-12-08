@@ -77,6 +77,8 @@ const UI = (function () {
       if (G.loadRun()) { G.S.screen = 'day'; onState(); } else { showMap(); }
     });
     $('btnCodexTitle').addEventListener('click', function () { A.sfx('click'); codexTab = 'foe'; G.S.screen = 'codex'; onState(); });
+    $('btnLegacy').addEventListener('click', function () { A.sfx('click'); G.S.screen = 'legacy'; onState(); });
+    $('btnLegacyBack').addEventListener('click', function () { A.sfx('click'); G.S.screen = 'title'; onState(); });
     $('btnCodexBack').addEventListener('click', function () { A.sfx('click'); backFromCodex(); });
     $('btnMapBack').addEventListener('click', function () { A.sfx('click'); G.S.screen = 'title'; onState(); });
     $('btnIntroBack').addEventListener('click', function () { A.sfx('click'); showMap(); });
@@ -173,7 +175,7 @@ const UI = (function () {
     });
   }
 
-  function metaReset() { G.meta.ach = {}; G.meta.cleared = {}; G.meta.best = { endless: 0 }; G.meta.totalKills = 0; G.meta.totalGold = 0; }
+  function metaReset() { G.meta.ach = {}; G.meta.cleared = {}; G.meta.best = { endless: 0 }; G.meta.totalKills = 0; G.meta.totalGold = 0; G.meta.fame = 0; G.meta.legacy = {}; G.meta.bestRec = {}; G.meta.flawless = 0; }
 
   function applyKeys() {
     let x = 0, y = 0;
@@ -291,7 +293,8 @@ const UI = (function () {
       document.querySelectorAll('.screen').forEach(function (el) { el.classList.add('hidden'); });
       const map = {
         title: 'sc-title', map: 'sc-map', intro: 'sc-intro', dawn: 'sc-dawn',
-        perk: 'sc-perk', defeat: 'sc-defeat', clear: 'sc-clear', codex: 'sc-codex', settings: 'sc-settings'
+        perk: 'sc-perk', defeat: 'sc-defeat', clear: 'sc-clear', codex: 'sc-codex', settings: 'sc-settings',
+        legacy: 'sc-legacy', lvlup: 'sc-lvlup'
       };
       if (map[S.screen]) $(map[S.screen]).classList.remove('hidden');
       $('hud').classList.toggle('hidden', S.screen !== 'day');
@@ -306,6 +309,8 @@ const UI = (function () {
       if (S.screen === 'defeat') refreshDefeat();
       if (S.screen === 'clear') refreshClear();
       if (S.screen === 'codex') refreshCodex();
+      if (S.screen === 'legacy') refreshLegacy();
+      if (S.screen === 'lvlup') refreshLvlUp();
       if (S.screen === 'settings') { syncToggles(); $('setInfo').textContent = '킹스 가드 v' + D.VERSION + ' · 저장은 이 기기에만 남습니다'; }
       layout();
     }
@@ -320,7 +325,15 @@ const UI = (function () {
     $('btnContinue').classList.toggle('hidden', !has);
     $('bestTag').textContent = '무한 밤 최고 ' + (G.meta.best.endless || 0) + '일';
     const cleared = Object.keys(G.meta.cleared).filter(function (k) { return G.meta.cleared[k]; }).length;
-    $('clearTag').textContent = '클리어 ' + cleared + '/3';
+    $('clearTag').textContent = '클리어 ' + cleared + '/' + D.BATTLEFIELDS.length;
+    $('achTag').textContent = '업적 ' + Object.keys(G.meta.ach || {}).length + '/' + D.ACH.length;
+    $('fameTag').textContent = '★ ' + (G.meta.fame || 0);
+  }
+
+  function bfOpen(bf, cleared) {
+    if (bf.req === 'all3') return ['plains', 'bridges', 'fortress'].every(function (k) { return !!cleared[k]; });
+    if (bf.req) return !!cleared[bf.req];
+    return true;
   }
 
   function refreshMap() {
@@ -328,21 +341,29 @@ const UI = (function () {
     list.innerHTML = '';
     const cleared = G.meta.cleared || {};
     D.BATTLEFIELDS.forEach(function (bf, i) {
-      const prev = i === 0 ? true : !!cleared[D.BATTLEFIELDS[i - 1].id];
+      const prev = i === 0 ? true : (bf.req === 'all3'
+        ? ['plains', 'bridges', 'fortress'].every(function (k) { return !!cleared[k]; })
+        : !!cleared[D.BATTLEFIELDS[i - 1].id]);
+      const open = prev && bfOpen(bf, cleared);
       const card = document.createElement('button');
-      card.className = 'map-card' + (prev ? '' : ' locked');
+      card.className = 'map-card' + (open ? '' : ' locked');
       const nights = cleared[bf.id] || 0;
+      const rec = (G.meta.bestRec || {})[bf.id];
+      const recLine = rec
+        ? '최고 기록 ·  성채 ' + rec.castle + ' · 처치 ' + rec.kills
+        : '첫 클리어 보상 · ★120';
       card.innerHTML =
         '<div class="mc-art" style="background-image:url(' + A_(bf.art) + ')"></div>' +
         '<div class="mc-body">' +
         '<div class="mc-top"><span class="mc-name">' + bf.name + '</span><span class="mc-en">' + bf.en + '</span></div>' +
         '<div class="mc-desc">' + bf.desc + '</div>' +
-        '<div class="mc-mod">' + bf.mod + '</div>' +
+        '<div class="mc-mod">' + (open ? bf.mod : (bf.req === 'all3' ? '세 전장을 지켜내면 열립니다' : '앞 전장을 클리어하면 열립니다')) + '</div>' +
+        '<div class="mc-rec">' + (open ? (nights ? '✓ ' + recLine : recLine) : '· 잠김') + '</div>' +
         '</div>' +
         '<div class="mc-right">' + (nights ? '<div class="mc-done">클리어 ✓</div>' : '<div class="mc-nights">' + bf.nights + '밤</div>') +
-        '<div>' + (prev ? '보스 · ' + D.ENEMY[bf.boss].name : '잠김') + '</div></div>';
+        '<div>' + (open ? '보스 · ' + D.ENEMY[bf.boss].name : '잠김') + '</div></div>';
       card.addEventListener('click', function () {
-        if (!prev) { toast('앞 전장을 먼저 클리어하세요'); A.sfx('click'); return; }
+        if (!open) { toast(bf.req === 'all3' ? '세 전장을 먼저 클리어하세요' : '앞 전장을 먼저 클리어하세요'); A.sfx('click'); return; }
         A.sfx('click');
         introBf = bf.id; introWeapon = 'sword';
         G.S.screen = 'intro';
@@ -357,8 +378,9 @@ const UI = (function () {
     ec.innerHTML =
       '<div class="mc-art" style="background-image:url(' + A_('bf1') + ');filter:hue-rotate(200deg) saturate(.7)"></div>' +
       '<div class="mc-body"><div class="mc-top"><span class="mc-name">무한 밤</span><span class="mc-en">ENDLESS NIGHT</span></div>' +
-      '<div class="mc-desc">끝없이 밤이 이어집니다. 5밤마다 보스, 밤마다 강해지는 적.</div>' +
-      '<div class="mc-mod">' + (endlessOpen ? '최고 ' + (G.meta.best.endless || 0) + '일 생존' : '전장 하나를 클리어하면 열립니다') + '</div></div>' +
+      '<div class="mc-desc">끝없이 밤이 이어집니다. 5밤마다 보스, 10밤마다 변형.</div>' +
+      '<div class="mc-mod">' + (endlessOpen ? '최고 ' + (G.meta.best.endless || 0) + '일 생존 · 다음 변형 10일차 안개' : '전장 하나를 클리어하면 열립니다') + '</div>' +
+      '<div class="mc-rec">' + (endlessOpen ? '영웅 레벨과 무기 각성으로 버티세요' : '· 잠김') + '</div></div>' +
       '<div class="mc-right"><div class="mc-nights">∞</div><div>생존 기록</div></div>';
     ec.addEventListener('click', function () {
       if (!endlessOpen) { toast('전장 하나를 먼저 클리어하세요'); A.sfx('click'); return; }
@@ -400,13 +422,16 @@ const UI = (function () {
   }
 
   function refreshDawn() {
-    const st = G.S.lastSettle || { kills: 0, tax: 0, base: 0, total: 0, night: G.S.night };
+    const st = G.S.lastSettle || { kills: 0, tax: 0, base: 0, total: 0, night: G.S.night, fame: 0 };
     $('dawnKicker').textContent = (st.night + 1) + '일차 아침';
     const rows = $('settleRows');
     rows.innerHTML =
       '<div class="settle-row"><span>적 처치</span><b>+' + st.kills + '</b></div>' +
       '<div class="settle-row' + (st.tax ? '' : ' dim') + '"><span>풍차 세금</span><b>+' + st.tax + '</b></div>' +
-      '<div class="settle-row"><span>성채 세금</span><b>+' + st.base + '</b></div>';
+      '<div class="settle-row"><span>성채 세금</span><b>+' + st.base + '</b></div>' +
+      '<div class="settle-row fame"><span>명성 ★</span><b>+' + (st.fame || 0) + '</b></div>';
+    rows.innerHTML += '<div class="settle-row dim"><span>영웅 레벨</span><b>Lv ' + (st.lv || 1) +
+      (G.S.pending > 0 ? ' · 강화 ' + G.S.pending + '회 대기' : '') + '</b></div>';
     $('settleTotal').textContent = '+' + st.total;
   }
 
@@ -425,11 +450,51 @@ const UI = (function () {
     stats.innerHTML =
       '<div class="settle-row"><span>쓰러뜨린 적</span><b>' + S.kills + '</b></div>' +
       '<div class="settle-row"><span>모은 금화</span><b>' + S.goldEarned + '</b></div>' +
-      '<div class="settle-row"><span>왕국 특전</span><b>' + Object.keys(S.perks).length + '</b></div>';
+      '<div class="settle-row"><span>영웅</span><b>Lv ' + (S.hero ? S.hero.lv : 1) + (S.hero && S.hero.awaken ? ' · 각성' : '') + '</b></div>' +
+      '<div class="settle-row"><span>왕국 특전</span><b>' + Object.keys(S.perks).length + '</b></div>' +
+      '<div class="settle-row fame"><span>명성 ★</span><b>+' + (S.clearFame || 0) + '</b></div>';
   }
 
+  /* 아침 → 영웅 강화(대기 수만큼) → 왕국 특전 → 다음 밤 */
   function afterDawn() {
     A.sfx('click');
+    if (G.S.pending > 0) { showLevelUp(); return; }
+    showPerkOrNext();
+  }
+
+  function showLevelUp() {
+    const choices = G.heroChoices();
+    if (!choices.length) { G.S.pending = 0; showPerkOrNext(); return; }
+    lvlChoices = choices;
+    G.S.screen = 'lvlup';
+    onState();
+  }
+  let lvlChoices = [];
+
+  function refreshLvlUp() {
+    const S = G.S;
+    const total = S.hero ? S.hero.lv : 1;
+    $('lvlKicker').textContent = '영웅 강화' + (S.pending > 0 ? ' · 남은 선택 ' + S.pending : '');
+    $('lvlSub').textContent = '영웅 Lv ' + total + ' — 밤 사이 기사가 자랐습니다';
+    const list = $('lvlList');
+    list.innerHTML = '';
+    lvlChoices.forEach(function (p) {
+      const c = document.createElement('button');
+      c.className = 'perk-card';
+      c.innerHTML = '<div class="pc-ic"><span>' + (p.icon || '✦') + '</span></div>' +
+        '<div><b>' + p.name + '</b><span>' + p.desc + '</span></div>';
+      c.addEventListener('click', function () {
+        A.sfx('upgrade');
+        G.takeHeroUp(p.id);
+        G.S.pending = Math.max(0, G.S.pending - 1);
+        if (G.S.pending > 0 && G.heroChoices().length) { showLevelUp(); }
+        else { G.S.pending = 0; showPerkOrNext(); }
+      });
+      list.appendChild(c);
+    });
+  }
+
+  function showPerkOrNext() {
     const choices = G.perkChoices();
     if (choices.length) {
       buildPerk(choices);
@@ -450,6 +515,7 @@ const UI = (function () {
       c.addEventListener('click', function () {
         A.sfx('upgrade');
         G.takePerk(p.id);
+        if (G.S.pending > 0) { showLevelUp(); return; }
         G.nextNight();
         onState();
       });
@@ -459,8 +525,8 @@ const UI = (function () {
 
   function perkGlyph(id) {
     const map = {
-      castle: '⌂', archer: '➶', wall: '▮', tax: '◉', wrath: '⚔', boots: '»',
-      spin: '⟳', garrison: '⛨', mill: '✿', bless: '✦', vigor: '❤', torch: '✹'
+      castle: '⌂', archer: '➶', wall: '■', tax: '◉', forge: '✹', watch: '◈',
+      granary: '⌂', garrison: '⛨', mill: '✿', bless: '✦', torch: '✹', moat: '✧'
     };
     return '<span style="font-size:22px;color:#ffe9a8">' + (map[id] || '✦') + '</span>';
   }
@@ -480,6 +546,13 @@ const UI = (function () {
       wc.textContent = '웨이브 ' + (S.waveIdx + 1) + '/' + S.waveCount;
     } else wc.classList.add('hidden');
     $('heroName').textContent = D.WEAPONS[S.weapon].name + ' 기사';
+    if (S.hero) {
+      $('heroLv').textContent = 'Lv ' + S.hero.lv;
+      $('heroLv').classList.toggle('max', S.hero.lv >= D.MAX_LV);
+    }
+    const mc = $('mutchip');
+    if (S.isNight && S.mut) { mc.classList.remove('hidden'); mc.textContent = S.mut.icon + ' ' + S.mut.name; }
+    else mc.classList.add('hidden');
     const perkNames = Object.keys(S.perks).map(function (k) {
       const p = D.PERKS.find(function (x) { return x.id === k; });
       return p ? p.name : '';
@@ -492,23 +565,24 @@ const UI = (function () {
   function refreshStrip() {
     const S = G.S;
     const bf = G.bfDef();
-    const total = S.endless ? Math.max(5, Math.min(9, S.night + 2)) : bf.nights;
-    const key = S.bf + ':' + S.night + ':' + total + ':' + S.isNight + ':' + S.waveIdx + ':' + S.waveCount;
+    /* 무한 밤은 5밤 한 주기(5밤마다 보스)로 보여준다 */
+    const total = S.endless ? 5 : bf.nights;
+    const cur = S.endless ? ((S.night - 1) % 5) + 1 : S.night;
+    const key = S.bf + ':' + S.night + ':' + total + ':' + cur + ':' + S.isNight + ':' + S.waveIdx + ':' + S.waveCount;
     if (key === stripKey) return;
     stripKey = key;
     const dots = $('nightDots');
     let html = '';
     for (let i = 1; i <= total; i++) {
       let cls = '';
-      if (i < S.night) cls = 'done';
-      else if (i === S.night) cls = 'now';
-      if (!S.endless && i === bf.nights && i !== S.night) cls += ' boss';
-      if (!S.endless && i === bf.nights && i === S.night) cls += ' boss';
+      if (i < cur) cls = 'done';
+      else if (i === cur) cls = 'now';
+      if (i === total) cls += ' boss';
       html += '<i class="' + cls + '"></i>';
     }
     dots.innerHTML = html;
     $('stripLine').textContent = S.isNight
-      ? S.night + '일차 밤 · 웨이브 ' + Math.min(S.waveIdx + 1, S.waveCount) + ' / ' + S.waveCount
+      ? S.night + '일차 밤' + (S.mut ? ' · ' + S.mut.name : '') + ' · 웨이브 ' + Math.min(S.waveIdx + 1, S.waveCount) + ' / ' + S.waveCount
       : S.night + '일차 낮 · 밤을 준비하세요';
   }
 
@@ -517,12 +591,24 @@ const UI = (function () {
     if (!ready) return;
     // 스킬 쿨
     if (S.hero) {
-      const max = D.skill.cd * (S.perks.spin ? 0.78 : 1);
+      const max = G.skillCdMax();
       const r = Math.max(0, Math.min(1, S.hero.skillCd / max));
       $('skillcd').style.setProperty('--p', (r * 360) + 'deg');
       $('btnSkill').classList.toggle('cool', r > 0.02);
       const hf = $('herofill');
       hf.style.width = (Math.max(0, S.hero.hp / S.hero.maxhp) * 100) + '%';
+      // 경험치 게이지
+      const xpEl = $('heroxp');
+      if (xpEl) {
+        const need = S.hero.lv >= D.MAX_LV ? 0 : D.LV_XP[S.hero.lv - 1];
+        xpEl.style.width = (need ? Math.max(0, Math.min(1, S.hero.xp / need)) * 100 : 100) + '%';
+      }
+      const lvEl = $('heroLv');
+      if (lvEl && S.hero.lv !== lastLv) {
+        lastLv = S.hero.lv;
+        lvEl.textContent = 'Lv ' + lastLv;
+        lvEl.classList.toggle('max', lastLv >= D.MAX_LV);
+      }
     }
     if (S.screen === 'day' || S.isNight) refreshHud();
 
@@ -556,6 +642,22 @@ const UI = (function () {
     el.textContent = msg; el.classList.remove('hidden');
     toastTimer = 2.0;
   }
+
+  let lastLv = 1;
+  function levelUp(lv) {
+    const el = $('heroLv');
+    if (el) {
+      lastLv = lv;
+      el.textContent = 'Lv ' + lv;
+      el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    }
+    toast(lv >= D.MAX_LV ? 'Lv ' + lv + ' 만렙 · 무기 각성!' : 'Lv ' + lv + ' 달성 · 아침에 영웅 강화');
+  }
+  function mutBanner(mut) {
+    if (!mut) return;
+    showBanner(mut.icon + ' 변형 · ' + mut.name);
+    bannerTimer = 2.6;
+  }
   function showBanner(msg) {
     const el = $('wavebanner');
     el.textContent = msg; el.classList.remove('hidden');
@@ -576,11 +678,12 @@ const UI = (function () {
     $('buildGold').textContent = '◉ ' + G.S.gold;
     Object.keys(D.BUILD).forEach(function (k) {
       const b = D.BUILD[k];
-      const cost = b.cost[0];
+      const cost = D.buildCost(k, G.S.leg);
       const card = document.createElement('button');
       card.className = 'build-card' + (G.S.gold < cost ? ' cant' : '');
       card.innerHTML = '<div class="bc-ic"></div>' +
-        '<div class="bc-t"><b>' + b.name + '</b><span>' + b.line[0] + '</span></div>' +
+        '<div class="bc-t"><b>' + b.name + '</b><span>' + b.line[0] +
+        (k === 'wall' && G.S.leg && G.S.leg.b_wall ? ' · 유산 -15%' : '') + '</span></div>' +
         '<div class="bc-cost">◉' + cost + '</div>';
       card.querySelector('.bc-ic').appendChild(iconBox(k));
       card.addEventListener('click', function () {
@@ -602,7 +705,9 @@ const UI = (function () {
     const st = D.bstat(b, G.S.perks);
     $('bIcon').innerHTML = ''; $('bIcon').appendChild(iconBox(b.branch || b.type));
     $('bName').textContent = st.name;
-    $('bTier').textContent = b.tier + '단계 · ' + (b.branch ? D.BRANCH[b.branch].name : D.BUILD[b.type].tierName[b.tier - 1]);
+    const tierLabel = b.tier >= 4 ? '4단계 · 왕실'
+      : b.branch ? D.BRANCH[b.branch].name : D.BUILD[b.type].tierName[b.tier - 1];
+    $('bTier').textContent = b.tier + '단계 · ' + tierLabel;
     const stats = [];
     stats.push('HP ' + Math.round(st.maxhp));
     if (b.type === 'tower') { stats.push('피해 ' + st.dmg); stats.push('사거리 ' + st.range); if (st.splash) stats.push('광역 ' + st.splash); if (st.pierce) stats.push('관통 ' + st.pierce); }
@@ -616,42 +721,46 @@ const UI = (function () {
     const up = $('btnUpgrade');
     const br = $('bBranch');
     br.classList.add('hidden');
-    if (b.tier >= 3) {
-      if (!b.branch && (b.type === 'tower' || b.type === 'barracks')) {
-        up.classList.add('hidden');
-        br.classList.remove('hidden');
-        br.innerHTML = '';
-        Object.keys(D.BRANCH).forEach(function (k) {
-          const x = D.BRANCH[k];
-          if (x.of !== b.type) return;
-          const c = document.createElement('button');
-          c.className = 'branch-card';
-          c.innerHTML = '<b>' + x.name + '</b><span>' + x.line + '</span>';
-          c.addEventListener('click', function () {
-            if (G.branch(editingSlot, k)) { closeSheets(); onState(); }
-          });
-          br.appendChild(c);
+    const maxTier = (G.S.leg && G.S.leg.b_t4) ? 4 : 3;
+    const needBranch = b.tier >= 3 && !b.branch && (b.type === 'tower' || b.type === 'barracks');
+    if (needBranch) {
+      up.classList.add('hidden');
+      br.classList.remove('hidden');
+      br.innerHTML = '';
+      Object.keys(D.BRANCH).forEach(function (k) {
+        const x = D.BRANCH[k];
+        if (x.of !== b.type) return;
+        const c = document.createElement('button');
+        c.className = 'branch-card';
+        c.innerHTML = '<b>' + x.name + '</b><span>' + x.line + '</span>';
+        c.addEventListener('click', function () {
+          if (G.branch(editingSlot, k)) {
+            onState();
+            const s2 = G.S.slots.find(function (s) { return s.id === slot.id; });
+            if (s2 && maxTier > 3) openBuilding(s2);
+          }
         });
-      } else {
-        up.classList.add('hidden');
-        $('bTier').textContent = '3단계 · 완성';
-      }
-    } else {
+        br.appendChild(c);
+      });
+    } else if (b.tier < maxTier) {
       up.classList.remove('hidden');
-      const cost = D.upgradeCost(b);
+      const cost = D.upgradeCost(b, G.S.leg);
       up.textContent = '업그레이드 · ◉' + cost;
       up.disabled = G.S.gold < cost;
       up.onclick = function () {
         var id = editingSlot;
         if (G.upgrade(id)) {
-          toast('강화했습니다');
+          toast(b.tier + 1 >= 4 ? '왕실 4단계를 세웠습니다' : '강화했습니다');
           var slot2 = G.S.slots.find(function (s) { return s.id === id; });
           var nb = slot2 && slot2.b;
-          var needBranch = nb && nb.tier >= 3 && !nb.branch && (nb.type === 'tower' || nb.type === 'barracks');
+          var needB = nb && nb.tier >= 3 && !nb.branch && (nb.type === 'tower' || nb.type === 'barracks');
           closeSheets(); onState();
-          if (needBranch) openBuilding(slot2);
+          if (needB) openBuilding(slot2);
         } else toast('금화가 부족합니다');
       };
+    } else {
+      up.classList.add('hidden');
+      $('bTier').textContent = b.tier + '단계 · 완성';
     }
     openSheet('sheetBuilding');
     A.sfx('click');
@@ -699,7 +808,7 @@ const UI = (function () {
     const body = $('codexBody');
     body.innerHTML = '';
     if (codexTab === 'foe' || codexTab === 'boss') {
-      const ids = codexTab === 'boss' ? ['boss_goblin', 'boss_troll', 'boss_knight'] : ['goblin', 'garcher', 'orc', 'bat', 'shaman', 'rock', 'dknight'];
+      const ids = codexTab === 'boss' ? ['boss_goblin', 'boss_troll', 'boss_knight', 'boss_frost'] : ['goblin', 'garcher', 'orc', 'bat', 'shaman', 'rock', 'dknight'];
       ids.forEach(function (id) {
         const e = D.ENEMY[id];
         const seen = !!G.meta.seen[id] || !!G.meta.ach[id];
@@ -762,6 +871,72 @@ const UI = (function () {
     return c;
   }
 
+  /* ---------------- 왕국 유산 ---------------- */
+  const LEG_ICON = {
+    b_gold: '◉', b_wall: '■', b_castle: '⌂', b_t4: '♛',
+    h_hp: '❤', h_spin: '⟳', h_boot: '➶', h_xp: '✦',
+    e_tax: '✿', e_kill: '◆', e_dawn: '✧', e_perk: '☰'
+  };
+
+  function refreshLegacy() {
+    const fame = G.meta.fame || 0;
+    $('fameVal').textContent = fame;
+    const owned = G.meta.legacy || {};
+    const body = $('legacyBody');
+    body.innerHTML = '';
+    $('fameHint').textContent = fame > 0 ? '해금할 유산을 고르세요' : '밤을 지키면 명성이 쌓입니다';
+    D.LEGACY_BRANCHES.forEach(function (br) {
+      const ownN = br.nodes.filter(function (n) { return owned[n.id]; }).length;
+      const sec = document.createElement('section');
+      sec.className = 'lg-branch';
+      sec.innerHTML = '<div class="lg-head"><b>' + br.icon + ' ' + br.name + '</b><span>' + br.line +
+        '</span><em>' + ownN + '/' + br.nodes.length + '</em></div>';
+      const box = document.createElement('div');
+      box.className = 'lg-nodes';
+      br.nodes.forEach(function (n) {
+        const has = !!owned[n.id];
+        const reqOk = !n.req || !!owned[n.req];
+        const can = !has && reqOk && fame >= n.cost;
+        const el = document.createElement('button');
+        el.className = 'lg-node' + (has ? ' owned' : can ? ' can' : (reqOk ? '' : ' locked'));
+        el.setAttribute('data-leg', n.id);
+        const cost = has
+          ? '<span class="st">해금 ✓</span>'
+          : (reqOk ? '<span class="st">★</span>' + n.cost : '<span class="st">선행</span>');
+        el.innerHTML =
+          '<div class="lg-ic">' + (LEG_ICON[n.id] || '✦') + '</div>' +
+          '<div class="lg-t"><b>' + n.name + '</b>' +
+          '<span><s>' + n.from + '</s> → <em>' + n.to + '</em></span></div>' +
+          '<div class="lg-cost">' + cost + '</div>';
+        el.addEventListener('click', function () { legacyTap(n, has, reqOk, can); });
+        box.appendChild(el);
+      });
+      sec.appendChild(box);
+      body.appendChild(sec);
+    });
+  }
+
+  function legacyTap(n, has, reqOk, can) {
+    if (has) { A.sfx('click'); toast('이미 해금한 유산입니다'); return; }
+    if (!reqOk) {
+      A.sfx('click');
+      const pre = D.legNode(n.req);
+      toast('선행 유산 · ' + (pre ? pre.name : n.req) + '을 먼저 해금하세요');
+      return;
+    }
+    if (!can) {
+      A.sfx('click');
+      toast('명성이 부족합니다 · ★' + n.cost + ' 필요 (보유 ' + (G.meta.fame || 0) + ')');
+      return;
+    }
+    if (G.legacyUnlock(n.id)) {
+      refreshLegacy();
+      const el = document.querySelector('.lg-node[data-leg="' + n.id + '"]');
+      if (el) el.classList.add('just');
+      toast('유산 해금 · ' + n.name + ' — ' + n.to);
+    }
+  }
+
   function syncToggles() {
     $('tgMusic').textContent = G.S.settings.music ? '켜짐' : '꺼짐';
     $('tgMusic').classList.toggle('off', !G.S.settings.music);
@@ -772,6 +947,7 @@ const UI = (function () {
   return {
     init: init, onState: onState, tick: tick, toast: toast, bossBanner: bossBanner,
     layout: layout, showMap: showMap, refreshCodex: refreshCodex,
+    levelUp: levelUp, mutBanner: mutBanner,
     get ready() { return ready; }
   };
 })();

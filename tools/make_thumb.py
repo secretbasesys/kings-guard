@@ -6,7 +6,7 @@ os.environ.setdefault("LD_LIBRARY_PATH",
 from playwright.sync_api import sync_playwright
 from PIL import Image
 
-RAW = "/workspace/work/arcade-hub/raw_thumbs/kings-guard_v12.png"
+RAW = "/workspace/work/arcade-hub/raw_thumbs/kings-guard_v13.png"
 OUT = "/workspace/work/arcade-hub/thumbs/kings-guard.webp"
 
 with sync_playwright() as p:
@@ -20,7 +20,9 @@ with sync_playwright() as p:
     pg.evaluate("KG.debug.newRun('plains','sword')")
     pg.evaluate("KG.debug.gold(3000)")
     pg.evaluate("""()=>{const t=['tower','mill','wall','barracks','tower','mill','barracks','tower'];
-      G.S.slots.forEach((s,i)=>KG.debug.build(s.id,t[i%8]));return 1}""")
+      G.S.slots.forEach((s,i)=>KG.debug.build(s.id,t[i%8]));
+      G.S.slots.forEach(s=>{if(s.b){G.upgrade(s.id);}});
+      G.S.hero.lv=5; G.S.hero.xp=40; return 1}""")
     pg.wait_for_timeout(1200)
     box = pg.eval_on_selector("#game", "e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}}")
     pg.screenshot(path=RAW, clip={"x": box["x"], "y": box["y"], "width": box["w"], "height": box["h"]})

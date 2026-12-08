@@ -21,6 +21,7 @@
       </div>
       <div class="chips">
         <span id="daychip" class="chip">1일차 · 낮</span>
+        <span id="mutchip" class="chip mut hidden">안개</span>
         <span id="wavechip" class="chip wave hidden">웨이브 1/3</span>
       </div>
     </div>
@@ -48,8 +49,9 @@
 
   <footer id="dock" class="dock">
     <div class="dock-l">
-      <div class="hero-name"><b id="heroName">장검 기사</b><span id="heroPerks"></span></div>
+      <div class="hero-name"><b id="heroName">장검 기사</b><span id="heroPerks"></span><i id="heroLv" class="hlv">Lv 1</i></div>
       <div class="hero-hp"><i id="herofill"></i></div>
+      <div class="hero-xp"><i id="heroxp"></i></div>
     </div>
     <button id="btnSkill" class="skill" aria-label="회전 일격">
       <span class="sk-label">회전 일격</span>
@@ -74,12 +76,17 @@
         <div class="title-actions">
           <button id="btnContinue" class="btn primary hidden">이어서</button>
           <button id="btnNew" class="btn primary">새 여정</button>
-          <button id="btnCodexTitle" class="btn ghost">도감</button>
+          <div class="title-row">
+            <button id="btnLegacy" class="btn ghost">왕국 유산 <i class="fame-tag" id="fameTag">★ 0</i></button>
+            <button id="btnCodexTitle" class="btn ghost">도감</button>
+          </div>
         </div>
         <div class="title-foot">
           <span id="bestTag">무한 밤 최고 0일</span>
           <span class="dot">·</span>
-          <span id="clearTag">클리어 0/3</span>
+          <span id="clearTag">클리어 0/4</span>
+          <span class="dot">·</span>
+          <span id="achTag">업적 0/33</span>
         </div>
       </div>
     </section>
@@ -152,6 +159,30 @@
           <button id="btnClearAgain" class="btn ghost wide">한 번 더</button>
         </div>
       </div>
+    </section>
+
+    <section id="sc-lvlup" class="screen lvlup hidden">
+      <div class="perk-head">
+        <span class="kicker" id="lvlKicker">영웅 강화</span>
+        <h2>한 가지를 고르세요</h2>
+        <p class="tiny" id="lvlSub">레벨이 올랐습니다</p>
+      </div>
+      <div id="lvlList" class="perk-list"></div>
+    </section>
+
+    <section id="sc-legacy" class="screen legacy hidden">
+      <div class="sheet-head">
+        <button id="btnLegacyBack" class="iconbtn" aria-label="뒤로">‹</button>
+        <h2>왕국 유산</h2>
+        <span class="head-sp"></span>
+      </div>
+      <div class="fame-bar">
+        <span class="fame-star">★</span>
+        <b id="fameVal">0</b>
+        <i id="fameHint">밤을 지키면 명성이 쌓입니다</i>
+      </div>
+      <div id="legacyBody" class="legacy-body"></div>
+      <div class="map-foot">유산은 모든 판에 남습니다. 판이 끝나도 손해가 없습니다.</div>
     </section>
 
     <section id="sc-codex" class="screen codex hidden">
